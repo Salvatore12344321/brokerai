@@ -1,6 +1,7 @@
 /** Sito pubblico: vetrina, registrazione e sola anagrafica RUI. */
 export const vetrinaPubblica = true;
 
+
 export const EMAIL_CONTATTO =
   process.env.NEXT_PUBLIC_CONTATTO_EMAIL?.trim() || "salvatore.mangone1@gmail.com";
 
