@@ -92,11 +92,6 @@ function Brand({ compact = false }: { compact?: boolean }) {
       >
         BrokerAI
       </p>
-      {compact ? null : (
-        <p className="mt-1 text-xs uppercase tracking-[0.18em] text-[#c4b6a4]">
-          Vetrina per intermediari
-        </p>
-      )}
     </div>
   );
 }
