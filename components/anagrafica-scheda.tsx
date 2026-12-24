@@ -17,7 +17,6 @@ import type {
   ProvvigioneRiga,
   SchedaSoggetto,
 } from "@/lib/anagrafiche-soggetto-shared";
-import { vetrinaPubblica } from "@/lib/vetrina";
 
 const tipiDocumento = [
   { value: "mandato", label: "Mandato" },
@@ -306,9 +305,7 @@ export function AnagraficaScheda({ scheda }: { scheda: SchedaSoggetto }) {
         <section className="flex flex-col gap-3">
           <h2 className="font-serif text-2xl text-[#14222e]">Anagrafica</h2>
           <p className="text-sm text-[#5e584f]">
-            {vetrinaPubblica
-              ? "Questi dati arrivano dal registro RUI, senza ricopiarli a mano."
-              : "Dati locali da RUI in registrazione o dall'accordo. Il confronto con i PDF usa questi campi, senza ricontattare il registro."}
+            Questi dati arrivano dal registro RUI, senza ricopiarli a mano.
           </p>
           <dl className="grid gap-3 rounded-[28px] border border-[#14222e]/10 bg-white px-5 py-5 sm:grid-cols-2">
             {scheda.campi.map((campo) => (
@@ -321,7 +318,7 @@ export function AnagraficaScheda({ scheda }: { scheda: SchedaSoggetto }) {
         </section>
       ) : null}
 
-      {vetrinaPubblica ? null : (
+      {false ? (
       <section className="flex flex-col gap-4">
         <div>
           <h2 className="font-serif text-2xl text-[#14222e]">Documenti</h2>
@@ -403,20 +400,20 @@ export function AnagraficaScheda({ scheda }: { scheda: SchedaSoggetto }) {
           <div className="rounded-[28px] border border-[#14222e]/10 bg-white px-5 py-5">
             <h3 className="font-serif text-xl text-[#14222e]">Anteprima compagnie</h3>
             <p className="mt-1 text-sm text-[#5e584f]">
-              {previewMulti.ambito === "mandato_diretto"
+              {previewMulti?.ambito === "mandato_diretto"
                 ? "Conferma per aggiornare i mandati diretti delle compagnie rilevate."
-                : previewMulti.ambito === "collaborazione"
+                : previewMulti?.ambito === "collaborazione"
                   ? "Conferma per salvare le aliquote sull'accordo (nessuna nuova Compagnia mandante)."
                   : "Associa ogni compagnia al canale disponibile, poi conferma (nessuna nuova Compagnia)."}
             </p>
             <ul className="mt-4 divide-y divide-[#14222e]/8">
-              {previewMulti.compagnie.map((c) => (
+              {previewMulti?.compagnie.map((c) => (
                 <li key={c.nome} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                   <div>
                     <span className="font-medium text-[#14222e]">{c.nome}</span>
                     <span className="ml-2 text-[#5e584f]">
                       {c.nodiFoglia} voci
-                      {previewMulti.ambito === "mandato_diretto"
+                      {previewMulti?.ambito === "mandato_diretto"
                         ? c.matchSchedaNome
                           ? ` · scheda: ${c.matchSchedaNome}`
                           : " · nuova compagnia"
@@ -425,7 +422,7 @@ export function AnagraficaScheda({ scheda }: { scheda: SchedaSoggetto }) {
                           : " · solo tabella accordo"}
                     </span>
                   </div>
-                  {previewMulti.ambito === "subagente" ? (
+                  {previewMulti?.ambito === "subagente" ? (
                     <label className="flex items-center gap-2 text-[#5e584f]">
                       <span className="text-xs font-semibold tracking-wide uppercase">Canale</span>
                       <select
@@ -455,7 +452,7 @@ export function AnagraficaScheda({ scheda }: { scheda: SchedaSoggetto }) {
               >
                 {attesa
                   ? "Salvataggio…"
-                  : previewMulti.ambito === "mandato_diretto"
+                  : previewMulti?.ambito === "mandato_diretto"
                     ? "Importa mandati"
                     : "Conferma e salva"}
               </button>
@@ -536,9 +533,9 @@ export function AnagraficaScheda({ scheda }: { scheda: SchedaSoggetto }) {
           rielaboraBusy={rielaboraBusy}
         />
       </section>
-      )}
+      ) : null}
 
-      {vetrinaPubblica ? null : (
+      {false ? (
       <section className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -577,7 +574,7 @@ export function AnagraficaScheda({ scheda }: { scheda: SchedaSoggetto }) {
           />
         )}
       </section>
-      )}
+      ) : null}
     </div>
   );
 }

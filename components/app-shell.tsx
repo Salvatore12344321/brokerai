@@ -2,14 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { signOutFromForm } from "@/app/actions/auth";
-import { sonoProgettista } from "@/app/actions/revisione";
-import { vetrinaPubblica } from "@/lib/vetrina";
 
-const itemsCompleti = [
-  { href: "/", label: "Dashboard" },
+const items = [
   { href: "/anagrafiche", label: "Anagrafiche" },
+  { href: "/", label: "Dashboard" },
   { href: "/provvigioni", label: "Provvigioni" },
   { href: "/polizze", label: "Polizze" },
   { href: "/lavorazione", label: "Lavorazione" },
@@ -20,23 +18,18 @@ const itemsCompleti = [
   { href: "/estratto-conto", label: "Estratto Conto" },
 ];
 
-const items = vetrinaPubblica ? [{ href: "/anagrafiche", label: "Anagrafiche" }] : itemsCompleti;
+const azioni = ["Prenota una prova", "Visualizza video", "Contattaci"] as const;
 
 export function AppShell({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const [progettista, setProgettista] = useState(false);
   const full = wide || pathname.startsWith("/provvigioni");
-
-  useEffect(() => {
-    sonoProgettista().then(setProgettista).catch(() => setProgettista(false));
-  }, []);
 
   return (
     <div className="min-h-full bg-[#f3efe6] text-[#1c1915]">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-[#14222e] text-[#f6f1e8] md:flex">
         <Brand />
-        <Nav pathname={pathname} progettista={progettista} />
+        <Nav pathname={pathname} />
         <SignOutButton />
       </aside>
 
@@ -57,15 +50,24 @@ export function AppShell({ children, wide = false }: { children: React.ReactNode
       </header>
       {open ? (
         <div id="menu-mobile" className="border-b border-white/10 bg-[#14222e] px-3 py-3 md:hidden">
-          <Nav
-            pathname={pathname}
-            progettista={progettista}
-            onNavigate={() => setOpen(false)}
-          />
+          <Nav pathname={pathname} onNavigate={() => setOpen(false)} />
         </div>
       ) : null}
 
       <div className="md:pl-64">
+        <div className="border-b border-[#14222e]/10 bg-[#f7f3eb] px-4 py-3 sm:px-6 md:px-8">
+          <div className="mx-auto flex w-full max-w-6xl flex-wrap gap-2">
+            {azioni.map((label) => (
+              <button
+                key={label}
+                type="button"
+                className="rounded-full border border-[#14222e]/15 bg-white px-4 py-2 text-sm font-semibold text-[#14222e]"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
         <main
           className={`mx-auto w-full px-4 py-6 sm:px-6 md:px-8 md:py-10 ${
             full ? "max-w-[1600px]" : "max-w-6xl"
@@ -92,7 +94,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
       </p>
       {compact ? null : (
         <p className="mt-1 text-xs uppercase tracking-[0.18em] text-[#c4b6a4]">
-          {vetrinaPubblica ? "Anagrafica RUI" : "Gestionale di agenzia"}
+          Vetrina per intermediari
         </p>
       )}
     </div>
@@ -118,29 +120,35 @@ function SignOutButton({ light = false }: { light?: boolean }) {
 
 function Nav({
   pathname,
-  progettista,
   onNavigate,
 }: {
   pathname: string;
-  progettista: boolean;
   onNavigate?: () => void;
 }) {
-  const voci = progettista ? [...items, { href: "/revisione", label: "Revisioni" }] : items;
   return (
     <nav className="flex flex-1 flex-col gap-1 px-3 py-4" aria-label="Sezioni">
-      {voci.map((item) => {
-        const active = item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(`${item.href}/`);
+      {items.map((item) => {
+        const aperta = item.href === "/anagrafiche";
+        const active = aperta && (pathname === "/anagrafiche" || pathname.startsWith("/anagrafiche/"));
+        const className = `rounded-xl px-3 py-2.5 text-left text-sm font-medium ${
+          active
+            ? "bg-white/12 text-white shadow-[inset_3px_0_0_#c45c26]"
+            : "text-[#d7cec2]"
+        }`;
+        if (!aperta) {
+          return (
+            <span key={item.href} className={className} aria-disabled="true">
+              {item.label}
+            </span>
+          );
+        }
         return (
           <Link
             key={item.href}
-            href={item.href}
+            href="/anagrafiche"
             aria-current={active ? "page" : undefined}
             onClick={onNavigate}
-            className={`rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-              active
-                ? "bg-white/12 text-white shadow-[inset_3px_0_0_#c45c26]"
-                : "text-[#d7cec2] hover:bg-white/6 hover:text-white"
-            }`}
+            className={`${className} transition-colors hover:bg-white/6 hover:text-white`}
           >
             {item.label}
           </Link>
