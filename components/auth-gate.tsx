@@ -47,7 +47,6 @@ function Brand() {
         <span className="font-serif text-3xl text-[#f6f1e8]">B</span>
       </div>
       <p className="mt-5 font-serif text-4xl tracking-tight text-[#14222e]">BrokerAI</p>
-      <p className="mt-2 text-xs uppercase tracking-[0.22em] text-[#8a8175]">Vetrina per intermediari</p>
     </div>
   );
 }
