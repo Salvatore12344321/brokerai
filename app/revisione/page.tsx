@@ -3,6 +3,7 @@ import { io } from "next/cache";
 import { AuthGate, AuthGateSkeleton } from "@/components/auth-gate";
 import { AppShell } from "@/components/app-shell";
 import { SectionHeading } from "@/components/section-heading";
+import { AggiornaNotizie } from "@/components/aggiorna-notizie";
 import { caricaRevisione, type RevisioneVoce } from "@/app/actions/revisione";
 import { createServerSupabase } from "@/lib/supabase-server";
 
@@ -51,6 +52,7 @@ async function RevisioneLive() {
           title="Revisioni"
           text="Per ogni polizza salvata: a sinistra i campi letti dal PDF, a destra quelli confermati dal broker. I file restano apribili."
         />
+        {revisione.ok ? <AggiornaNotizie /> : null}
         {!revisione.ok ? (
           <p className="rounded-2xl border border-[#c45c26]/30 bg-white px-5 py-4 text-sm text-[#6b5344]">{revisione.error}</p>
         ) : revisione.righe.length === 0 ? (
