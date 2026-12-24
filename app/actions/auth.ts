@@ -39,7 +39,7 @@ export async function signInAgency(email: string, password: string): Promise<Aut
     }
   }
   revalidatePath("/", "layout");
-  return { ok: true, destinazione: "/anagrafiche" };
+  return { ok: true, destinazione: accesso.data === true ? "/revisione" : "/anagrafiche" };
 }
 
 export async function signInFromForm(formData: FormData) {
