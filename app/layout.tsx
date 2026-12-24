@@ -1,42 +1,36 @@
-@import "tailwindcss";
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { Geist, Geist_Mono } from "next/font/google";
+import { NotizieBanner } from "@/components/NotizieBanner";
+import "./globals.css";
 
-:root {
-  --background: #f3efe6;
-  --foreground: #1c1915;
-}
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+});
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans), sans-serif;
-}
+export const metadata: Metadata = {
+  title: "BrokerAI",
+  description: "Vetrina BrokerAI: accesso, registrazione e anagrafica dell'agenzia.",
+};
 
-.notizie-pista {
-  animation: notizie-scorri 42s linear infinite;
-}
-
-.notizie-scorrevoli:hover .notizie-pista {
-  animation-play-state: paused;
-}
-
-@keyframes notizie-scorri {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .notizie-pista {
-    animation: none;
-  }
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html
+      lang="it"
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+    >
+      <body className="min-h-full" suppressHydrationWarning>
+        <Suspense fallback={null}>
+          <NotizieBanner />
+        </Suspense>
+        {children}
+      </body>
+    </html>
+  );
 }
