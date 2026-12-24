@@ -2,5 +2,25 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "buildCommand": "npm run build",
-  "installCommand": "npm install"
+  "installCommand": "npm install",
+  "crons": [
+    {
+      "path": "/api/cron/aggiorna-notizie",
+      "schedule": "0 8 * * *"
+    }
+  ],
+  "schedules": {
+    "notizie-mattina": {
+      "schedule": "0 9 * * *",
+      "timezone": "Europe/Rome",
+      "path": "/api/cron/aggiorna-notizie",
+      "requestMethod": "GET"
+    },
+    "notizie-pomeriggio": {
+      "schedule": "0 15 * * *",
+      "timezone": "Europe/Rome",
+      "path": "/api/cron/aggiorna-notizie",
+      "requestMethod": "GET"
+    }
+  }
 }
