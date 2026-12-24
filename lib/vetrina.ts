@@ -6,6 +6,7 @@ export function percorsoVetrinaConsentito(pathname: string) {
     pathname.startsWith("/anagrafiche/") ||
     pathname === "/registra" ||
     pathname === "/recupero" ||
+    pathname === "/revisione" ||
     pathname.startsWith("/auth/")
   ) {
     return true;
@@ -13,7 +14,8 @@ export function percorsoVetrinaConsentito(pathname: string) {
   if (
     pathname === "/api/rui-setup" ||
     pathname === "/api/rui-lookup" ||
-    pathname === "/api/email-check"
+    pathname === "/api/email-check" ||
+    pathname === "/api/cron/aggiorna-notizie"
   ) {
     return true;
   }
