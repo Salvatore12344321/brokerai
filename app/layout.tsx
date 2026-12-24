@@ -1,31 +1,42 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
+@import "tailwindcss";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+:root {
+  --background: #f3efe6;
+  --foreground: #1c1915;
+}
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
 
-export const metadata: Metadata = {
-  title: "BrokerAI",
-  description: "Vetrina BrokerAI: accesso, registrazione e anagrafica dell'agenzia.",
-};
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), sans-serif;
+}
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
-  return (
-    <html
-      lang="it"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full" suppressHydrationWarning>
-        {children}
-      </body>
-    </html>
-  );
+.notizie-pista {
+  animation: notizie-scorri 42s linear infinite;
+}
+
+.notizie-scorrevoli:hover .notizie-pista {
+  animation-play-state: paused;
+}
+
+@keyframes notizie-scorri {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notizie-pista {
+    animation: none;
+  }
 }
