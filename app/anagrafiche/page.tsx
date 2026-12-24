@@ -5,10 +5,8 @@ import { AnagraficheBoard } from "@/components/anagrafiche-board";
 import { AppShell } from "@/components/app-shell";
 import { AuthGate, AuthGateSkeleton } from "@/components/auth-gate";
 import { SectionHeading } from "@/components/section-heading";
-import { VetrinaShell } from "@/components/vetrina-shell";
 import { loadAnagrafiche } from "@/lib/anagrafiche";
 import { orphanAccessError, requireStudioAccess } from "@/lib/studio-session";
-import { vetrinaPubblica } from "@/lib/vetrina";
 
 const attesaImportaRete = `
 document.addEventListener("submit", function (event) {
@@ -52,23 +50,15 @@ async function AnagraficheLive({
 
   const params = await searchParams;
   const avviso = typeof params.avviso === "string" ? params.avviso : "";
-  const importatiTesto = typeof params.importati === "string" ? params.importati : "";
-  const importati = /^\d+$/.test(importatiTesto) ? Number(importatiTesto) : null;
   const anagrafiche = await loadAnagrafiche();
 
-  const contenuto = (
+  return (
+    <AppShell>
       <div className="flex flex-col gap-8">
         <SectionHeading
           title="La tua anagrafica"
-          text="I dati dell'agenzia, delle mandanti e dei collaboratori arrivano dal registro RUI, senza ricopiarli a mano."
+          text="Agenzia, collaboratori e compagnie. Le altre voci del menu mostrano la struttura del gestionale."
         />
-        {importati !== null ? (
-          <p className="rounded-2xl bg-[#e7f2ea] px-4 py-3 text-sm font-medium text-[#1f6b4a]" role="status">
-            {importati === 1
-              ? "Dal registro RUI è stata importata 1 anagrafica."
-              : `Dal registro RUI sono state importate ${importati} anagrafiche.`}
-          </p>
-        ) : null}
         {avviso ? (
           <p className="rounded-2xl bg-[#f8ece4] px-4 py-3 text-sm text-[#8a3d16]" role="alert">
             {avviso === "registro"
@@ -86,8 +76,6 @@ async function AnagraficheLive({
           {attesaImportaRete}
         </Script>
       </div>
+    </AppShell>
   );
-
-  if (vetrinaPubblica) return <VetrinaShell>{contenuto}</VetrinaShell>;
-  return <AppShell>{contenuto}</AppShell>;
 }

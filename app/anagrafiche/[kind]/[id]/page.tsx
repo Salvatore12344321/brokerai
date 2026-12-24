@@ -4,11 +4,9 @@ import { io } from "next/cache";
 import { AnagraficaScheda } from "@/components/anagrafica-scheda";
 import { AppShell } from "@/components/app-shell";
 import { AuthGate, AuthGateSkeleton } from "@/components/auth-gate";
-import { VetrinaShell } from "@/components/vetrina-shell";
 import { isSoggettoTipo, loadSchedaSoggetto } from "@/lib/anagrafiche-soggetto";
 import { idDaParametroSoggetto } from "@/lib/anagrafiche-soggetto-shared";
-import { orphanAccessError, requireStudioAccess } from "@/lib/studio-session";
-import { vetrinaPubblica } from "@/lib/vetrina";
+import { createServerSupabase } from "@/lib/supabase-server";
 
 export default function AnagraficaSoggettoPage({
   params,
@@ -28,19 +26,12 @@ async function SchedaLive({ params }: { params: Promise<{ kind: string; id: stri
   if (!isSoggettoTipo(kind)) notFound();
   const id = idDaParametroSoggetto(rawId);
 
-  const accesso = await requireStudioAccess();
-  if (!accesso.ok) return <AuthGate error={accesso.orphan ? orphanAccessError : null} />;
+  const supabase = await createServerSupabase();
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims?.sub) return <AuthGate />;
 
   const scheda = await loadSchedaSoggetto(kind, id);
   if (!scheda) notFound();
-
-  if (vetrinaPubblica) {
-    return (
-      <VetrinaShell mostraTesto={false}>
-        <AnagraficaScheda scheda={scheda} />
-      </VetrinaShell>
-    );
-  }
 
   return (
     <AppShell>

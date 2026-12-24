@@ -91,19 +91,19 @@ async function collaborazioniNote(
   supabase: Awaited<ReturnType<typeof createServerSupabase>>,
   organizzazioneId: string,
 ) {
-  const ricca = await supabase
+  const completo = await supabase
     .from("mandanti")
     .select("rui, rui_intermediario, individuale")
     .eq("organizzazione_id", organizzazioneId)
     .in("tipo", ["agente", "broker"]);
   const result =
-    ricca.error && /rui_intermediario|individuale/i.test(ricca.error.message)
+    completo.error && /rui_intermediario|individuale/i.test(completo.error.message)
       ? await supabase
           .from("mandanti")
           .select("rui")
           .eq("organizzazione_id", organizzazioneId)
           .in("tipo", ["agente", "broker"])
-      : ricca;
+      : completo;
   if (result.error) return [] as CollaborazioneNota[];
   return (result.data ?? []).map((row) => {
     const nota = row as { rui?: string | null; rui_intermediario?: string | null; individuale?: boolean | null };

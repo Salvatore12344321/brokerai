@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import Script from "next/script";
-import { vetrinaPubblica } from "@/lib/vetrina";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -16,8 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "BrokerAI",
-  description:
-    "Sito pubblico BrokerAI: registrazione, testo sul servizio e contatto con l'agente.",
+  description: "Vetrina BrokerAI: accesso, registrazione e anagrafica dell'agenzia.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -28,7 +25,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full" suppressHydrationWarning>
         {children}
-        {vetrinaPubblica ? null : <Script src="/chiedi-polizza.js?v=5" strategy="afterInteractive" />}
       </body>
     </html>
   );

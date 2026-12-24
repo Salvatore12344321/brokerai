@@ -423,12 +423,12 @@ export async function lookupAgencyCodes(
           denominazione: row.denominazione,
           luogoIncasso: (row as { luogo_incasso?: string | null }).luogo_incasso ?? null,
           percentuale:
-            typeof (row as unknown as { percentuale?: unknown }).percentuale === "number"
-              ? (row as unknown as { percentuale: number }).percentuale
+            typeof (row as { percentuale?: unknown }).percentuale === "number"
+              ? ((row as { percentuale?: unknown }).percentuale as number)
               : null,
           percentualeAccessorie:
-            typeof (row as unknown as { percentuale_accessorie?: unknown }).percentuale_accessorie === "number"
-              ? (row as unknown as { percentuale_accessorie: number }).percentuale_accessorie
+            typeof (row as { percentuale_accessorie?: unknown }).percentuale_accessorie === "number"
+              ? ((row as { percentuale_accessorie?: unknown }).percentuale_accessorie as number)
               : null,
         })),
     };

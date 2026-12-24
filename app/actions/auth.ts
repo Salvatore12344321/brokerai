@@ -39,7 +39,7 @@ export async function signInAgency(email: string, password: string): Promise<Aut
     }
   }
   revalidatePath("/", "layout");
-  return { ok: true, destinazione: accesso.data === true ? "/revisione" : "/anagrafiche" };
+  return { ok: true, destinazione: "/anagrafiche" };
 }
 
 export async function signInFromForm(formData: FormData) {
@@ -118,7 +118,7 @@ export async function setNewPassword(formData: FormData) {
   const { error } = await supabase.auth.updateUser({ password });
   if (error) redirect("/auth/password?errore=sessione");
   revalidatePath("/", "layout");
-  redirect("/anagrafiche");
+  redirect("/");
 }
 
 export async function signOutAgency(): Promise<void> {

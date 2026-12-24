@@ -1,9 +1,11 @@
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
+import { AppShell } from "@/components/app-shell";
 import { AuthGate, AuthGateSkeleton } from "@/components/auth-gate";
+import { RuiWelcome } from "@/components/rui-welcome";
 import { loadDashboard } from "@/lib/dashboard";
-import { createServerSupabase } from "@/lib/supabase-server";
+import { lookupRui } from "@/lib/rui";
 import { requireStudioAccess } from "@/lib/studio-session";
 
 const accessErrors: Record<string, string> = {
@@ -37,10 +39,16 @@ async function HomeLive({
         : null;
     return <AuthGate notice={notice} error={accessErrors[code] ?? null} />;
   }
-  if (!studio.organizzazione) {
-    const supabase = await createServerSupabase();
-    const accesso = await supabase.rpc("sono_progettista");
-    if (accesso.data === true) redirect("/revisione");
+  if (studio.setupCompletato === false) {
+    const profilo = studio.rui ? await lookupRui(studio.rui).catch(() => null) : null;
+    const importatiTesto = typeof params.importati === "string" ? params.importati : "";
+    const importati = /^\d+$/.test(importatiTesto) ? Number(importatiTesto) : null;
+    const avviso = typeof params.avviso === "string" ? params.avviso : "";
+    return (
+      <AppShell>
+        <RuiWelcome profilo={profilo} importati={importati} avviso={avviso} />
+      </AppShell>
+    );
   }
   redirect("/anagrafiche");
 }
