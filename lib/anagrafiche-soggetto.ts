@@ -54,9 +54,9 @@ function campiDaSoggetto(
     if (valore.trim()) campi.push({ etichetta, valore: valore.trim() });
   };
 
-  if (tipo === "collaboratore" && "sezione" in card) {
-    push("Nome", card.nome);
-    push("Cognome", card.cognome);
+  if (tipo === "collaboratore" && "natura" in card) {
+    push("Nome", card.nome ?? "");
+    push("Cognome", card.cognome ?? "");
     push("Denominazione", card.denominazione);
     push("Natura", card.natura === "PG" ? "Società (PG)" : card.natura === "PF" ? "Persona fisica (PF)" : card.natura);
     push("RUI", card.rui);
@@ -115,16 +115,16 @@ function identitaDaSoggetto(
       dataNascita: "",
     };
   }
-  if (tipo === "collaboratore" && "sezione" in card) {
+  if (tipo === "collaboratore" && "natura" in card) {
     return {
       denominazione: card.denominazione,
       titolare: [card.nome, card.cognome].filter(Boolean).join(" "),
-      nome: card.nome,
-      cognome: card.cognome,
+      nome: card.nome ?? "",
+      cognome: card.cognome ?? "",
       rui: card.rui,
-      codiceFiscale: card.codiceFiscale,
-      partitaIva: card.partitaIva,
-      dataNascita: card.dataNascita,
+      codiceFiscale: card.codiceFiscale ?? "",
+      partitaIva: card.partitaIva ?? "",
+      dataNascita: card.dataNascita ?? "",
     };
   }
   return {

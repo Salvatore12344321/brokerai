@@ -1252,7 +1252,7 @@ async function requestGeminiPdf(
   prompt: string,
   pdfBase64: string,
   mimeType: string,
-): Promise<{ fields: Partial<PolicyFields> | null; model?: string; status: number; stop: boolean }> {
+) {
   for (const withSchema of [true, false]) {
     const generationConfig: Record<string, unknown> = {
       temperature: 0,

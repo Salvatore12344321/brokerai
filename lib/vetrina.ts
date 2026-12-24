@@ -1,21 +1,4 @@
-/** Sito pubblico: vetrina, registrazione e sola anagrafica RUI. */
-export const vetrinaPubblica = true;
-
-
-export const EMAIL_CONTATTO =
-  process.env.NEXT_PUBLIC_CONTATTO_EMAIL?.trim() || "salvatore.mangone1@gmail.com";
-
-export const testoVetrina =
-  "Le informazioni non vanno scritte a mano: BrokerAI le acquisisce dal registro RUI e, nel gestionale completo, direttamente dai documenti.";
-
-export function hrefPrenotaAppuntamento() {
-  const oggetto = encodeURIComponent("Prenotazione appuntamento BrokerAI");
-  const corpo = encodeURIComponent(
-    "Buongiorno, vorrei prenotare un appuntamento per vedere BrokerAI.",
-  );
-  return `mailto:${EMAIL_CONTATTO}?subject=${oggetto}&body=${corpo}`;
-}
-
+/** Vetrina pubblica: accesso, registrazione e anagrafica. */
 export function percorsoVetrinaConsentito(pathname: string) {
   if (
     pathname === "/" ||
@@ -23,9 +6,7 @@ export function percorsoVetrinaConsentito(pathname: string) {
     pathname.startsWith("/anagrafiche/") ||
     pathname === "/registra" ||
     pathname === "/recupero" ||
-    pathname.startsWith("/auth/") ||
-    pathname === "/revisione" ||
-    pathname.startsWith("/revisione/")
+    pathname.startsWith("/auth/")
   ) {
     return true;
   }
@@ -47,6 +28,7 @@ export function apiDocumentoBloccata(pathname: string) {
     pathname.startsWith("/api/leggi-fascicolo") ||
     pathname.startsWith("/api/documento/") ||
     pathname.startsWith("/api/fascicolo/") ||
-    pathname.startsWith("/api/chiedi")
+    pathname.startsWith("/api/chiedi") ||
+    pathname.startsWith("/api/provvigione-collaborazione")
   );
 }
