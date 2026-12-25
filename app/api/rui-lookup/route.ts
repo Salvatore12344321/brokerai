@@ -1,7 +1,17 @@
 import { collaborazioneGiaRegistrata } from "@/lib/anagrafiche";
+import { organizzazioneDellaSessione } from "@/lib/rete-caricata";
 import { lookupRui, matchPrintedIntermediary, mismatchMessage, normalizeRui, registrationCompanies, isDesignerIdentity } from "@/lib/rui";
+import { createServerSupabase } from "@/lib/supabase-server";
 
 export async function GET(request: Request) {
+  const supabase = await createServerSupabase();
+  if (await organizzazioneDellaSessione(supabase)) {
+    return Response.json(
+      { error: "Il registro RUI si consulta solo in registrazione." },
+      { status: 403 },
+    );
+  }
+
   const url = new URL(request.url);
   const nome = url.searchParams.get("nome")?.trim() ?? "";
   const cognome = url.searchParams.get("cognome")?.trim() ?? "";
