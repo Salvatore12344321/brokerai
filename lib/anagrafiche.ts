@@ -1,4 +1,5 @@
-import { canonicalRui, intermediarioInoperativo, normalizeRui, type RuiMandante } from "@/lib/rui";
+import { cache } from "react";
+import { canonicalRui, normalizeRui } from "@/lib/rui";
 import { createServerSupabase } from "@/lib/supabase-server";
 import type { AnagraficaCard, AnagraficheData, CollaboratoreCard, MandanteCard } from "@/lib/anagrafiche-shared";
 
@@ -10,8 +11,8 @@ function textField(row: object | null, key: string) {
   return typeof value === "string" ? value : "";
 }
 
-/** Dati già in agenzia. Il registro RUI si consulta solo per lo stato di operatività. */
-export async function loadAnagrafiche(): Promise<AnagraficheData> {
+/** Dati già in agenzia. La lettura della pagina non richiama il registro RUI. */
+export const loadAnagrafiche = cache(async function loadAnagrafiche(): Promise<AnagraficheData> {
   const empty = { agenzia: null, mandanti: [], collaborazioni: [], collaboratori: [], notice: null };
   const supabase = await createServerSupabase();
   const { data } = await supabase.auth.getClaims();
@@ -157,20 +158,8 @@ export async function loadAnagrafiche(): Promise<AnagraficheData> {
     collaborazioniDallePolizze(polizze.data ?? []),
   );
 
-  // Liste vuote non bastano: l'intermediario può essere in regola e risultare inoperativo sul RUI.
-  let notice: string | null = null;
-  if (rui) {
-    try {
-      if (await intermediarioInoperativo(rui)) {
-        notice = "L'intermediario risulta inoperativo.";
-      }
-    } catch {
-      notice = null;
-    }
-  }
-
-  return { agenzia, mandanti, collaborazioni, collaboratori, notice };
-}
+  return { agenzia, mandanti, collaborazioni, collaboratori, notice: null };
+});
 
 export async function collaborazioneGiaRegistrata(denominazione: string) {
   const name = denominazione.replace(/\s+/g, " ").trim();
