@@ -1,3 +1,5 @@
+import { io } from "next/cache";
+import { createClient } from "@supabase/supabase-js";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 export type Notizia = {
@@ -25,13 +27,25 @@ const RICERCA =
   "&hl=it&gl=IT&ceid=IT:it";
 
 export async function leggiUltimeNotizie(): Promise<Notizia[]> {
-  const supabase = await createServerSupabase();
+  await io();
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) {
+    console.error("lettura notizie: mancano le variabili Supabase");
+    return [];
+  }
+  const supabase = createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
   const { data, error } = await supabase
     .from("notizie")
     .select("id, titolo, sommario, url, data_pubblicazione")
     .order("data_pubblicazione", { ascending: false })
     .limit(3);
-  if (error || !data) return [];
+  if (error || !data) {
+    console.error("lettura notizie", error?.message ?? "nessun dato");
+    return [];
+  }
   return data as Notizia[];
 }
 
