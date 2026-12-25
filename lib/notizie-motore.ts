@@ -1,5 +1,4 @@
 import { io } from "next/cache";
-import { createClient } from "@supabase/supabase-js";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 export type Notizia = {
@@ -26,27 +25,51 @@ const RICERCA =
   encodeURIComponent("assicurazioni OR IVASS OR polizza when:2d") +
   "&hl=it&gl=IT&ceid=IT:it";
 
+function dettaglioErrore(errore: unknown) {
+  if (!(errore instanceof Error)) return "errore sconosciuto";
+  const causa = errore.cause;
+  if (causa && typeof causa === "object") {
+    const codice = "code" in causa && causa.code ? String(causa.code) : "";
+    const messaggio = "message" in causa && causa.message ? String(causa.message) : "";
+    return [errore.message, codice, messaggio].filter(Boolean).join(" | ");
+  }
+  return errore.message;
+}
+
 export async function leggiUltimeNotizie(): Promise<Notizia[]> {
   await io();
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/^["']|["']$/g, "");
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim().replace(/^["']|["']$/g, "");
   if (!url || !key) {
     console.error("lettura notizie: mancano le variabili Supabase");
     return [];
   }
-  const supabase = createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data, error } = await supabase
-    .from("notizie")
-    .select("id, titolo, sommario, url, data_pubblicazione")
-    .order("data_pubblicazione", { ascending: false })
-    .limit(3);
-  if (error || !data) {
-    console.error("lettura notizie", error?.message ?? "nessun dato");
+  try {
+    const risposta = await fetch(
+      `${url.replace(/\/$/, "")}/rest/v1/notizie?select=id,titolo,sommario,url,data_pubblicazione&order=data_pubblicazione.desc&limit=3`,
+      {
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      },
+    );
+    if (!risposta.ok) {
+      console.error("lettura notizie", risposta.status);
+      return [];
+    }
+    const data = (await risposta.json()) as Notizia[];
+    if (!Array.isArray(data)) {
+      console.error("lettura notizie: risposta non valida");
+      return [];
+    }
+    return data;
+  } catch (errore) {
+    console.error("lettura notizie", dettaglioErrore(errore));
     return [];
   }
-  return data as Notizia[];
 }
 
 export async function eseguiAggiornamentoNotizie(segreto: string): Promise<EsitoAggiornamento> {
