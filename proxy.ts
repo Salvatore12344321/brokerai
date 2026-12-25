@@ -7,8 +7,9 @@ function risorsaPubblica(pathname: string) {
 }
 
 export async function proxy(request: NextRequest) {
-  const risposta = await createClient(request);
   const pathname = request.nextUrl.pathname;
+  if (pathname === "/api/cron/aggiorna-notizie") return NextResponse.next();
+  const risposta = await createClient(request);
   if (risorsaPubblica(pathname) || pathname.startsWith("/_next/")) return risposta;
 
   if (apiDocumentoBloccata(pathname)) {
