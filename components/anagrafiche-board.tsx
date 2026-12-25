@@ -22,10 +22,8 @@ const tipoLabel: Record<MandanteCard["tipo"], string> = {
 };
 
 export function AnagraficheBoard({ data }: { data: AnagraficheData }) {
-  const [filtro, setFiltro] = useState<(typeof filtri)[number]["id"]>("tutte");
   const [ricerca, setRicerca] = useState("");
-  const mostraMandanti = filtro === "tutte" || filtro === "compagnia";
-  const collaborazioni = data.collaborazioni.filter((item) => filtro === "tutte" || item.tipo === filtro);
+  const collaborazioni = data.collaborazioni;
   const query = ricerca.trim().toLowerCase();
   const collaboratori = useMemo(
     () =>
@@ -86,10 +84,10 @@ export function AnagraficheBoard({ data }: { data: AnagraficheData }) {
                 key={item.id}
                 type="button"
                 role="tab"
-                aria-selected={filtro === item.id}
-                onClick={() => setFiltro(item.id)}
+                aria-selected={item.id === "tutte"}
+                onClick={() => avvisaFunzioneDisabilitata()}
                 className={`rounded-full px-3 py-1.5 text-sm font-semibold ${
-                  filtro === item.id ? "bg-[#14222e] text-white" : "bg-white text-[#14222e]"
+                  item.id === "tutte" ? "bg-[#14222e] text-white" : "bg-white text-[#14222e]"
                 }`}
               >
                 {item.label}
@@ -97,31 +95,27 @@ export function AnagraficheBoard({ data }: { data: AnagraficheData }) {
             ))}
           </div>
         </div>
-        {mostraMandanti ? (
-          <div className="flex flex-col gap-3">
-            <h3 className="font-serif text-xl text-[#14222e]">Mandanti</h3>
-            <p className="text-sm text-[#5e584f]">Compagnie con mandato diretto.</p>
-            {data.mandanti.length === 0 ? (
-              <Empty text="Nessuna mandante letta dal RUI." />
-            ) : (
-              <Elenco voci={data.mandanti} tipo="mandante" />
-            )}
+        <div className="flex flex-col gap-3">
+          <h3 className="font-serif text-xl text-[#14222e]">Mandanti</h3>
+          <p className="text-sm text-[#5e584f]">Compagnie con mandato diretto.</p>
+          {data.mandanti.length === 0 ? (
+            <Empty text="Nessuna mandante letta dal RUI." />
+          ) : (
+            <Elenco voci={data.mandanti} tipo="mandante" />
+          )}
+        </div>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h3 className="font-serif text-xl text-[#14222e]">Collaborazioni</h3>
+            <AggiungiCollaborazione />
           </div>
-        ) : null}
-        {filtro !== "compagnia" ? (
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <h3 className="font-serif text-xl text-[#14222e]">Collaborazioni</h3>
-              <AggiungiCollaborazione />
-            </div>
-            <p className="text-sm text-[#5e584f]">Collaborazione orizzontale</p>
-            {collaborazioni.length === 0 ? (
-              <Empty text="Nessuna collaborazione. Aggiungila dal RUI con il numero di iscrizione dell'agente o del broker." />
-            ) : (
-              <Elenco voci={collaborazioni} tipo="collaborazione" />
-            )}
-          </div>
-        ) : null}
+          <p className="text-sm text-[#5e584f]">Collaborazione orizzontale</p>
+          {collaborazioni.length === 0 ? (
+            <Empty text="Nessuna collaborazione. Aggiungila dal RUI con il numero di iscrizione dell'agente o del broker." />
+          ) : (
+            <Elenco voci={collaborazioni} tipo="collaborazione" />
+          )}
+        </div>
       </section>
 
       <section className="flex flex-col gap-4">
@@ -149,6 +143,7 @@ export function AnagraficheBoard({ data }: { data: AnagraficheData }) {
               <Link
                 key={person.id}
                 href={hrefSoggetto("collaboratore", person.id)}
+                prefetch={false}
                 className="rounded-[24px] border border-[#14222e]/10 bg-white px-5 py-5 transition-colors hover:border-[#c45c26]/40 hover:bg-[#fbf8f2]"
               >
                 <p className="text-xs font-semibold tracking-[0.16em] text-[#c45c26]">
@@ -163,6 +158,10 @@ export function AnagraficheBoard({ data }: { data: AnagraficheData }) {
       </section>
     </div>
   );
+}
+
+function avvisaFunzioneDisabilitata() {
+  window.alert("Attenzione funzionalità disabilitata.");
 }
 
 function AggiungiCollaborazione() {
@@ -250,8 +249,7 @@ function AggiungiCollaborazione() {
       <button
         type="button"
         onClick={() => {
-          setAperta((value) => !value);
-          setErrore("");
+          avvisaFunzioneDisabilitata();
         }}
         className="rounded-full border border-[#14222e] px-4 py-2 text-sm font-semibold text-[#14222e]"
       >
