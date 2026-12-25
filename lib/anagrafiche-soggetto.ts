@@ -19,15 +19,7 @@ export async function loadSchedaSoggetto(tipo: SoggettoTipo, id: string): Promis
   const card = trovaSoggetto(anagrafiche, tipo, id);
   if (!card) return null;
 
-  const supabase = await createServerSupabase();
-  const { data: claims } = await supabase.auth.getClaims();
-  if (!claims?.claims?.sub) return null;
-
   const chiaveDocumenti = chiaveDocumentiSoggetto(tipo, card);
-  const [documenti, provvigioni] = await Promise.all([
-    caricaDocumenti(supabase, tipo, chiaveDocumenti),
-    caricaProvvigioni(supabase, tipo, card, chiaveDocumenti),
-  ]);
 
   return {
     tipo,
@@ -38,8 +30,8 @@ export async function loadSchedaSoggetto(tipo: SoggettoTipo, id: string): Promis
     rui: card.rui,
     campi: campiDaSoggetto(tipo, card, anagrafiche.agenzia),
     identita: identitaDaSoggetto(tipo, card, anagrafiche.agenzia),
-    documenti,
-    provvigioni,
+    documenti: [],
+    provvigioni: [],
     notice: anagrafiche.notice,
   };
 }
