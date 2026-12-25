@@ -1,5 +1,5 @@
 import { io } from "next/cache";
-import { createServerSupabase } from "@/lib/supabase-server";
+import { createCronSupabase } from "@/lib/supabase-cron";
 
 export type Notizia = {
   id: number;
@@ -46,7 +46,7 @@ export async function leggiUltimeNotizie(): Promise<Notizia[]> {
   }
   try {
     const risposta = await fetch(
-      `${url.replace(/\/$/, "")}/rest/v1/notizie?select=id,titolo,sommario,url,data_pubblicazione&order=data_pubblicazione.desc&limit=3`,
+      `${url.replace(/\/$/, "")}/rest/v1/notizie?select=id,titolo,sommario,url,data_pubblicazione&order=data_pubblicazione.desc&limit=12`,
       {
         headers: {
           apikey: key,
@@ -72,8 +72,25 @@ export async function leggiUltimeNotizie(): Promise<Notizia[]> {
   }
 }
 
+async function registraLogNotizie(
+  supabase: NonNullable<ReturnType<typeof createCronSupabase>>,
+  segreto: string,
+  esito: "ok" | "saltato",
+  salvate: number,
+  messaggio: string,
+) {
+  const log = await supabase.rpc("registra_log_notizie_cron", {
+    p_segreto: segreto,
+    p_esito: esito,
+    p_salvate: salvate,
+    p_messaggio: messaggio,
+  });
+  if (log.error) console.error("notizie cron: log non salvato", log.error.message);
+}
+
 export async function eseguiAggiornamentoNotizie(segreto: string): Promise<EsitoAggiornamento> {
-  const supabase = await createServerSupabase();
+  const supabase = createCronSupabase();
+  if (!supabase) return { ok: false, error: "Mancano le variabili Supabase sul server." };
   const ultimo = await supabase
     .from("attivazioni_gestionale")
     .select("ultimo_aggiornamento")
@@ -87,7 +104,9 @@ export async function eseguiAggiornamentoNotizie(segreto: string): Promise<Esito
   }
   const quando = ultimo.data?.ultimo_aggiornamento ? new Date(ultimo.data.ultimo_aggiornamento).getTime() : 0;
   if (quando && Date.now() - quando < 30 * 60 * 1000) {
-    return { ok: true, salvate: 0, saltato: "Ultimo aggiornamento avvenuto meno di 30 minuti fa." };
+    const saltato = "Ultimo aggiornamento avvenuto meno di 30 minuti fa.";
+    await registraLogNotizie(supabase, segreto, "saltato", 0, saltato);
+    return { ok: true, salvate: 0, saltato };
   }
 
   const prenota = await supabase.rpc("prenota_notizie_cron", { p_segreto: segreto });
@@ -98,7 +117,9 @@ export async function eseguiAggiornamentoNotizie(segreto: string): Promise<Esito
     return { ok: false, error: prenota.error.message };
   }
   if (prenota.data === "attendi") {
-    return { ok: true, salvate: 0, saltato: "Ultimo aggiornamento avvenuto meno di 30 minuti fa." };
+    const saltato = "Ultimo aggiornamento avvenuto meno di 30 minuti fa.";
+    await registraLogNotizie(supabase, segreto, "saltato", 0, saltato);
+    return { ok: true, salvate: 0, saltato };
   }
   if (prenota.data !== "ok") return { ok: false, error: "Aggiornamento notizie non riuscito." };
 
@@ -106,9 +127,22 @@ export async function eseguiAggiornamentoNotizie(segreto: string): Promise<Esito
     const grezze = await cercaNotizie();
     if (grezze.length === 0) return { ok: false, error: "Nessuna notizia recente trovata nel feed pubblico." };
     const riassunte = await riassumiNotizie(grezze);
+    const conteggio = await supabase.from("notizie").select("id", { count: "exact", head: true });
+    if (conteggio.error) return { ok: false, error: conteggio.error.message };
+    if ((conteggio.count ?? 0) > 12) {
+      const pulizia = await supabase.rpc("pulisci_notizie_cron", { p_segreto: segreto });
+      if (pulizia.error) {
+        if (/pulisci_notizie_cron|schema cache/i.test(pulizia.error.message)) {
+          return { ok: false, error: "Esegui supabase_migration_notizie.sql nel SQL Editor di Supabase." };
+        }
+        return { ok: false, error: pulizia.error.message };
+      }
+    }
     const salvate = await supabase.rpc("salva_notizie_cron", { p_righe: riassunte, p_segreto: segreto });
     if (salvate.error) return { ok: false, error: salvate.error.message };
-    return { ok: true, salvate: Number(salvate.data ?? riassunte.length) };
+    const numero = Number(salvate.data ?? riassunte.length);
+    await registraLogNotizie(supabase, segreto, "ok", numero, `Aggiornamento notizie completato: ${numero}.`);
+    return { ok: true, salvate: numero };
   } catch (errore) {
     const messaggio = errore instanceof Error ? errore.message : "Aggiornamento notizie non riuscito.";
     return { ok: false, error: messaggio };
@@ -137,7 +171,7 @@ async function cercaNotizie(): Promise<VoceGrezza[]> {
       url,
       data: pulisci(testoTag(item, "pubDate")),
     });
-    if (voci.length >= 6) break;
+    if (voci.length >= 8) break;
   }
   return voci;
 }
@@ -148,7 +182,7 @@ async function riassumiNotizie(voci: VoceGrezza[]) {
   const prompt = [
     "Riassumi in italiano, breve e professionale, queste notizie assicurative.",
     "Usa solo titolo ed estratto. Non inventare dati.",
-    "Scegli al massimo 3 notizie. Copia il titolo originale senza modificarlo.",
+    "Scegli al massimo 6 notizie. Copia il titolo originale senza modificarlo.",
     "Rispondi solo con un array JSON di oggetti con i campi titolo e sommario.",
     JSON.stringify(voci.map((voce) => ({ titolo: voce.titolo, estratto: voce.estratto }))),
   ].join("\n");
@@ -215,7 +249,7 @@ function leggiRiassunti(raw: string, voci: VoceGrezza[]) {
       url: fonte.url,
       data_pubblicazione: dataIso(fonte.data),
     });
-    if (out.length === 3) break;
+    if (out.length === 6) break;
   }
   return out;
 }
