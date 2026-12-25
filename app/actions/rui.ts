@@ -12,6 +12,7 @@ import {
   type RicercaCollaborazione,
   type RuiAnagrafica,
 } from "@/lib/rui";
+import { reteAgenziaGiaCaricata } from "@/lib/rete-caricata";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 export type RuiActionResult = { ok: true; message: string; imported?: number } | { ok: false; error: string };
@@ -212,6 +213,14 @@ export async function importaReteRui(
   const agency = await currentAgency(existing);
   if (!agency.ok) return agency;
 
+  if (await reteAgenziaGiaCaricata(agency.supabase, agency.organizzazioneId)) {
+    await agency.supabase
+      .from("organizzazioni")
+      .update({ setup_completato: true })
+      .eq("id", agency.organizzazioneId);
+    return { ok: true, imported: 0, message: "La rete e le compagnie sono già salvate." };
+  }
+
   let profile: RuiAnagrafica | null;
   try {
     profile = await lookupRui(agency.rui);
@@ -250,6 +259,10 @@ export async function cercaCollaborazioneRui(
   nome: string,
   cognome: string,
 ): Promise<{ ok: true; profilo: RicercaCollaborazione } | { ok: false; error: string }> {
+  const collaborazioneDisabilitata: boolean = true;
+  if (collaborazioneDisabilitata) {
+    return { ok: false, error: "Attenzione funzionalità disabilitata." };
+  }
   const code = normalizeRui(rui);
   if (!nome.trim() || !cognome.trim()) return { ok: false, error: "Indica nome e cognome." };
   if (!code) {
@@ -309,6 +322,10 @@ export async function salvaCollaborazioneRui(input: {
   comune: string;
   provincia: string;
 }): Promise<RuiActionResult> {
+  const collaborazioneDisabilitata: boolean = true;
+  if (collaborazioneDisabilitata) {
+    return { ok: false, error: "Attenzione funzionalità disabilitata." };
+  }
   const agency = await currentAgency();
   if (!agency.ok) return agency;
   const nome = input.nome.replace(/\s+/g, " ").trim();
