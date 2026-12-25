@@ -1,72 +1,48 @@
-import { collaborazioneGiaRegistrata } from "@/lib/anagrafiche";
-import { organizzazioneDellaSessione } from "@/lib/rete-caricata";
-import { lookupRui, matchPrintedIntermediary, mismatchMessage, normalizeRui, registrationCompanies, isDesignerIdentity } from "@/lib/rui";
+import { NextResponse } from "next/server";
+import { completaSetupRui, importaReteRui } from "@/app/actions/rui";
+import { organizzazioneDellaSessione, reteAgenziaGiaCaricata } from "@/lib/rete-caricata";
 import { createServerSupabase } from "@/lib/supabase-server";
 
-export async function GET(request: Request) {
+function vai(request: Request, path: string) {
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host;
+  const proto = request.headers.get("x-forwarded-proto") ?? "http";
+  return new NextResponse(null, {
+    status: 303,
+    headers: { Location: `${proto}://${host}${path}` },
+  });
+}
+
+const avvisi: Record<string, string> = {
+  "Il registro RUI non è raggiungibile in questo momento. Riprova tra poco.": "registro",
+  "Nessuna corrispondenza trovata nel registro RUI per il nominativo indicato": "nessuna",
+  "Accedi all'agenzia per completare il setup.": "accesso",
+  "Sull'agenzia non c'è un numero RUI. L'anagrafica che hai salvato resta com'è.": "rui",
+};
+
+function codice(error: string) {
+  return avvisi[error] ?? (error.includes("supabase_migration_rui_motore") ? "schema" : "altro");
+}
+
+export async function POST(request: Request) {
+  const form = await request.formData();
+  if (form.get("azione") === "dashboard") {
+    const result = await completaSetupRui();
+    if (!result.ok) return vai(request, `/?avviso=${codice(result.error)}`);
+    return vai(request, "/");
+  }
+
   const supabase = await createServerSupabase();
-  if (await organizzazioneDellaSessione(supabase)) {
-    return Response.json(
-      { error: "Il registro RUI si consulta solo in registrazione." },
-      { status: 403 },
-    );
+  const organizzazioneId = await organizzazioneDellaSessione(supabase);
+  if (organizzazioneId && (await reteAgenziaGiaCaricata(supabase, organizzazioneId))) {
+    return vai(request, "/anagrafiche");
   }
 
-  const url = new URL(request.url);
-  const nome = url.searchParams.get("nome")?.trim() ?? "";
-  const cognome = url.searchParams.get("cognome")?.trim() ?? "";
-  if (isDesignerIdentity(nome, cognome)) {
-    return Response.json({ progettista: true, denominazione: "BrokerAI", societa: ["BrokerAI"] });
+  const result = await importaReteRui();
+  if (!result.ok) {
+    const referer = request.headers.get("referer") || "";
+    const suAnagrafiche = referer.includes("/anagrafiche");
+    return vai(request, suAnagrafiche ? `/anagrafiche?avviso=${codice(result.error)}` : `/?avviso=${codice(result.error)}`);
   }
-  const denominazione = url.searchParams.get("denominazione")?.trim() ?? "";
-  if (denominazione) {
-    try {
-      const indirizzo = url.searchParams.get("indirizzo")?.trim() ?? "";
-      const match = indirizzo
-        ? await matchPrintedIntermediary(denominazione, indirizzo).catch(() => null)
-        : null;
-      const resolved =
-        match?.rui
-          ? match
-          : indirizzo
-            ? await matchPrintedIntermediary(denominazione, indirizzo, { bypassCache: true }).catch(() => null)
-            : null;
-      if (resolved?.rui) return Response.json({ ...resolved, origine: "rui" });
-      const salvata = await collaborazioneGiaRegistrata(denominazione);
-      if (salvata?.rui) return Response.json(salvata);
-      return Response.json(
-        { error: `Non ho trovato un RUI univoco per «${denominazione}». Digita il codice RUI stampato in quietanza.` },
-        { status: 404 },
-      );
-    } catch {
-      return Response.json(
-        { error: "Il registro RUI non è raggiungibile in questo momento. Riprova tra poco." },
-        { status: 503 },
-      );
-    }
-  }
-
-  const rui = normalizeRui(url.searchParams.get("rui") ?? "");
-  if (!rui) {
-    return Response.json(
-      { error: "Il RUI deve essere la lettera di sezione seguita dalle cifre, ad esempio A000123456. Per la prova usa 000000." },
-      { status: 400 },
-    );
-  }
-
-  try {
-    if (nome || cognome) {
-      const societa = await registrationCompanies(rui, nome, cognome);
-      if (!societa) return Response.json({ error: mismatchMessage }, { status: 404 });
-      return Response.json({ denominazione: societa.join(" · "), societa });
-    }
-    const profile = await lookupRui(rui);
-    if (!profile) return Response.json({ error: mismatchMessage }, { status: 404 });
-    return Response.json(profile);
-  } catch {
-    return Response.json(
-      { error: "Il registro RUI non è raggiungibile in questo momento. Riprova tra poco." },
-      { status: 503 },
-    );
-  }
+  // Setup già chiuso in importaReteRui: vai alle anagrafiche, non alla maschera di primo accesso.
+  return vai(request, `/anagrafiche?importati=${result.imported ?? 0}`);
 }
