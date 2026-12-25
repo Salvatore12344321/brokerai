@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { completaSetupRui, importaReteRui } from "@/app/actions/rui";
+import { organizzazioneDellaSessione, reteAgenziaGiaCaricata } from "@/lib/rete-caricata";
+import { createServerSupabase } from "@/lib/supabase-server";
 
 function vai(request: Request, path: string) {
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host;
@@ -27,6 +29,12 @@ export async function POST(request: Request) {
     const result = await completaSetupRui();
     if (!result.ok) return vai(request, `/?avviso=${codice(result.error)}`);
     return vai(request, "/");
+  }
+
+  const supabase = await createServerSupabase();
+  const organizzazioneId = await organizzazioneDellaSessione(supabase);
+  if (organizzazioneId && (await reteAgenziaGiaCaricata(supabase, organizzazioneId))) {
+    return vai(request, "/anagrafiche");
   }
 
   const result = await importaReteRui();
