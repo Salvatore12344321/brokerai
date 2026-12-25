@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { AuthGate, AuthGateSkeleton } from "@/components/auth-gate";
-import { NotizieBanner } from "@/components/NotizieBanner";
 import { orphanAccessError, requireStudioAccess } from "@/lib/studio-session";
 
 const accessErrors: Record<string, string> = {
@@ -33,7 +32,7 @@ async function HomeLive({
       params.inviata === "1"
         ? "Email inviata. Aprilo e clicca il link, una sola volta: la pagina che si apre ti fa scrivere la nuova password."
         : null;
-    return <AuthGate notice={notice} error={accessErrors[code] ?? (sessione.orphan ? orphanAccessError : null)} banner={<NotizieBanner />} />;
+    return <AuthGate notice={notice} error={accessErrors[code] ?? (sessione.orphan ? orphanAccessError : null)} />;
   }
   redirect("/anagrafiche");
 }
