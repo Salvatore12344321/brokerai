@@ -20,7 +20,19 @@ const items = [
 
 const azioni = ["Prenota una prova", "Visualizza video", "Contattaci"] as const;
 
-export function AppShell({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
+function avvisaFunzioneDisabilitata() {
+  window.alert("Attenzione funzionalità disabilitata.");
+}
+
+export function AppShell({
+  children,
+  wide = false,
+  banner,
+}: {
+  children: React.ReactNode;
+  wide?: boolean;
+  banner?: React.ReactNode;
+}) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const full = wide || pathname.startsWith("/provvigioni");
@@ -55,12 +67,14 @@ export function AppShell({ children, wide = false }: { children: React.ReactNode
       ) : null}
 
       <div className="md:pl-64">
+        {banner ? <div className="px-4 pt-4 sm:px-6 md:px-8">{banner}</div> : null}
         <div className="border-b border-[#14222e]/10 bg-[#f7f3eb] px-4 py-3 sm:px-6 md:px-8">
           <div className="mx-auto flex w-full max-w-6xl flex-wrap gap-2">
             {azioni.map((label) => (
               <button
                 key={label}
                 type="button"
+                onClick={avvisaFunzioneDisabilitata}
                 className="rounded-full border border-[#14222e]/15 bg-white px-4 py-2 text-sm font-semibold text-[#14222e]"
               >
                 {label}
@@ -132,9 +146,15 @@ function Nav({
         }`;
         if (!aperta) {
           return (
-            <span key={item.href} className={className} aria-disabled="true">
+            <button
+              key={item.href}
+              type="button"
+              aria-disabled="true"
+              onClick={avvisaFunzioneDisabilitata}
+              className={`${className} w-full`}
+            >
               {item.label}
-            </span>
+            </button>
           );
         }
         return (
