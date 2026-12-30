@@ -60,7 +60,7 @@ function slotFontiPortale(adesso = new Date()) {
 }
 
 export async function leggiFontiPortale(): Promise<FontiPortale> {
-  const chiave = `${slotFontiPortale()}|${FINESTRA_GIORNI}|fonti2`;
+  const chiave = `${slotFontiPortale()}|${FINESTRA_GIORNI}|fonti3`;
   try {
     return await leggiFontiPortaleSlot(chiave);
   } catch {
@@ -215,10 +215,18 @@ async function leggiAnia(oggi: string): Promise<VocePortale[] | null> {
   const ufficiali = await leggiAniaUfficiale(oggi);
   if (ufficiali) return ufficiali;
   console.error("ANIA ufficiale non disponibile");
-  return leggiGoogleFonte(oggi, "site:ania.it when:10d", "ania.it", false);
+  const pubbliche = await leggiGoogleFonte(oggi, "site:ania.it when:10d", "ania.it", false);
+  if (!pubbliche) return null;
+  return risolviVociAnia(pubbliche);
 }
 
 async function leggiAniaUfficiale(oggi: string): Promise<VocePortale[] | null> {
+  const rss = await leggiAniaRss(oggi);
+  if (rss) return rss;
+  return leggiAniaPagine(oggi);
+}
+
+async function leggiAniaRss(oggi: string): Promise<VocePortale[] | null> {
   const [news, comunicati, pubblicazioni] = await Promise.all([
     scarica("https://www.ania.it/news/feed/"),
     scarica("https://www.ania.it/comunicati/feed/"),
@@ -236,12 +244,8 @@ async function leggiAniaUfficiale(oggi: string): Promise<VocePortale[] | null> {
     if (rss.length === 0) continue;
     letteRss += 1;
     for (const voce of rss) {
-      if (!recente(voce.data, oggi) || !sitoUfficiale(voce.url, "www.ania.it")) continue;
-      const chiave = voce.titolo.toLocaleLowerCase("it");
-      if (viste.has(chiave) || viste.has(voce.url)) continue;
-      viste.add(chiave);
-      viste.add(voce.url);
-      voci.push(senzaCategoria(voce));
+      if (!recente(voce.data, oggi) || !sitoAnia(voce.url)) continue;
+      aggiungiVoce(voci, viste, senzaCategoria(voce));
     }
   }
 
@@ -250,6 +254,64 @@ async function leggiAniaUfficiale(oggi: string): Promise<VocePortale[] | null> {
   return voci
     .sort((a, b) => new Date(b.data).getTime() - new Date(a.data).getTime())
     .slice(0, 8);
+}
+
+async function leggiAniaPagine(oggi: string): Promise<VocePortale[] | null> {
+  const [news, comunicati, pubblicazioni] = await Promise.all([
+    scarica("https://www.ania.it/news/"),
+    scarica("https://www.ania.it/comunicati/"),
+    scarica("https://www.ania.it/pubblicazioni/"),
+  ]);
+
+  const pagine = [news, comunicati, pubblicazioni].filter((html): html is string => Boolean(html));
+  if (pagine.length === 0) return null;
+
+  const viste = new Set<string>();
+  const voci: VocePortale[] = [];
+  let lette = 0;
+  for (const html of pagine) {
+    const elenco = vociElencoAnia(html);
+    if (elenco.length === 0) continue;
+    lette += 1;
+    for (const voce of elenco) {
+      if (!recenteGiorno(voce.giorno, oggi) || !sitoAnia(voce.url)) continue;
+      aggiungiVoce(voci, viste, voce);
+    }
+  }
+  if (lette === 0) return null;
+
+  return voci
+    .sort((a, b) => new Date(b.data).getTime() - new Date(a.data).getTime())
+    .slice(0, 8);
+}
+
+function vociElencoAnia(html: string): Array<VocePortale & { giorno: string }> {
+  const voci: Array<VocePortale & { giorno: string }> = [];
+  const blocchi = [
+    ...html.matchAll(
+      /thumb-news-date">([\s\S]*?)<\/div>[\s\S]{0,400}?thumb-news-title">\s*<a href="([^"]+)">([\s\S]*?)<\/a>/g,
+    ),
+    ...html.matchAll(
+      /thumb-pubblicazioni-date">([\s\S]*?)<\/div>[\s\S]{0,400}?thumb-pubblicazioni-title">\s*<a href="([^"]+)">([\s\S]*?)<\/a>/g,
+    ),
+  ];
+  for (const blocco of blocchi) {
+    const giorno = giornoItaliano(pulisci(blocco[1] ?? ""));
+    const url = pulisci(blocco[2] ?? "");
+    const titolo = pulisci(blocco[3] ?? "");
+    if (!giorno || !titolo || !sitoAnia(url)) continue;
+    voci.push({ titolo, url, data: `${giorno}T12:00:00`, giorno });
+  }
+  return voci;
+}
+
+function sitoAnia(url: string) {
+  try {
+    const host = new URL(url).hostname;
+    return host === "www.ania.it" || host === "ania.it";
+  } catch {
+    return false;
+  }
 }
 
 async function leggiUltimoAgente(): Promise<{ rivista: RivistaPortale }> {
@@ -353,6 +415,87 @@ function titoloUtileGoogle(titolo: string, soloIvass: boolean) {
   if (/^pagina\s+\d/i.test(titolo) || /^elenco\s+/i.test(titolo) || /^lista\s+/i.test(titolo)) return false;
   if (!soloIvass && /calendario dei lavori/i.test(titolo)) return false;
   return true;
+}
+
+const CONSENSO_GOOGLE = "SOCS=CAESHAgBEhJnd3NfMjAyNDA4MTUtMF9SQzIaAmVuIAEaBgiA_LyuBg";
+const AGENTE_GOOGLE =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+async function risolviVociAnia(voci: VocePortale[]): Promise<VocePortale[] | null> {
+  const risolte = await Promise.all(
+    voci.map(async (voce) => {
+      const url = await indirizzoUfficialeGoogle(voce.url);
+      return url ? { ...voce, url } : null;
+    }),
+  );
+  const ufficiali = risolte.filter((voce): voce is VocePortale => Boolean(voce));
+  return ufficiali.length > 0 ? ufficiali : null;
+}
+
+async function indirizzoUfficialeGoogle(url: string): Promise<string | null> {
+  const articleId = url.match(/\/articles\/([^?]+)/)?.[1];
+  if (!articleId) return sitoAnia(url) ? url : null;
+
+  for (let tentativo = 0; tentativo < 2; tentativo += 1) {
+    try {
+      const pagina = await fetch(url, {
+        headers: {
+          Accept: "text/html",
+          "User-Agent": AGENTE_GOOGLE,
+          Cookie: CONSENSO_GOOGLE,
+        },
+        signal: AbortSignal.timeout(15_000),
+        cache: "no-store",
+        redirect: "follow",
+      });
+      if (!pagina.ok) continue;
+      const html = await pagina.text();
+      const firma = html.match(/data-n-a-sg="([^"]+)"/)?.[1];
+      const quando = html.match(/data-n-a-ts="([^"]+)"/)?.[1];
+      const id = html.match(/data-n-a-id="([^"]+)"/)?.[1] ?? articleId;
+      if (!firma || !quando) continue;
+
+      const richiesta = JSON.stringify([
+        "garturlreq",
+        [
+          ["X", "X", ["X", "X"], null, null, 1, 1, "US:en", null, 1, null, null, null, null, null, 0, 1],
+          "X",
+          "X",
+          1,
+          [1, 1, 1],
+          1,
+          1,
+          null,
+          0,
+          0,
+          null,
+          0,
+        ],
+        id,
+        Number(quando),
+        firma,
+      ]);
+      const risposta = await fetch("https://news.google.com/_/DotsSplashUi/data/batchexecute", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+          Referer: "https://news.google.com/",
+          "User-Agent": AGENTE_GOOGLE,
+          Cookie: CONSENSO_GOOGLE,
+        },
+        body: "f.req=" + encodeURIComponent(JSON.stringify([[["Fbv4je", richiesta, null, "1"]]])),
+        signal: AbortSignal.timeout(15_000),
+        cache: "no-store",
+      });
+      if (!risposta.ok) continue;
+      const corpo = await risposta.text();
+      const ufficiale = corpo.match(/garturlres\\",\\"(https:[^\\"]+)/)?.[1] ?? "";
+      if (sitoAnia(ufficiale)) return ufficiale;
+    } catch (errore) {
+      console.error("ANIA link ufficiale", errore instanceof Error ? errore.message : "errore");
+    }
+  }
+  return null;
 }
 
 async function scarica(url: string) {
