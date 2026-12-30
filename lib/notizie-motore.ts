@@ -1,4 +1,4 @@
-import { io } from "next/cache";
+import { cacheLife, cacheTag, io } from "next/cache";
 import { createCronSupabase } from "@/lib/supabase-cron";
 
 export type Notizia = {
@@ -20,10 +20,15 @@ export type EsitoAggiornamento =
   | { ok: true; salvate: number; saltato?: string }
   | { ok: false; error: string };
 
-const RICERCA =
-  "https://news.google.com/rss/search?q=" +
-  encodeURIComponent("assicurazioni OR IVASS OR polizza when:2d") +
-  "&hl=it&gl=IT&ceid=IT:it";
+const RICERCHE = [
+  "assicurazioni OR IVASS OR polizza when:2d",
+  "ANIA OR \"RC Auto\" OR \"intermediari assicurativi\" when:2d",
+].map(
+  (query) =>
+    "https://news.google.com/rss/search?q=" + encodeURIComponent(query) + "&hl=it&gl=IT&ceid=IT:it",
+);
+
+export const TAG_NOTIZIE_WEB = "notizie-web";
 
 function dettaglioErrore(errore: unknown) {
   if (!(errore instanceof Error)) return "errore sconosciuto";
@@ -44,32 +49,97 @@ export async function leggiUltimeNotizie(): Promise<Notizia[]> {
     console.error("lettura notizie: mancano le variabili Supabase");
     return [];
   }
-  try {
-    const risposta = await fetch(
-      `${url.replace(/\/$/, "")}/rest/v1/notizie?select=id,titolo,sommario,url,data_pubblicazione&order=data_pubblicazione.desc&limit=12`,
-      {
-        headers: {
-          apikey: key,
-          Authorization: `Bearer ${key}`,
-          Accept: "application/json",
+  for (let tentativo = 0; tentativo < 2; tentativo += 1) {
+    try {
+      const risposta = await fetch(
+        `${url.replace(/\/$/, "")}/rest/v1/notizie?select=id,titolo,sommario,url,data_pubblicazione&order=data_pubblicazione.desc&limit=12`,
+        {
+          headers: {
+            apikey: key,
+            Authorization: `Bearer ${key}`,
+            Accept: "application/json",
+          },
+          cache: "no-store",
         },
-        cache: "no-store",
-      },
-    );
-    if (!risposta.ok) {
-      console.error("lettura notizie", risposta.status);
-      return [];
+      );
+      if (!risposta.ok) {
+        console.error("lettura notizie", risposta.status);
+        if (tentativo === 1) return [];
+        continue;
+      }
+      const data = (await risposta.json()) as Notizia[];
+      if (!Array.isArray(data)) {
+        console.error("lettura notizie: risposta non valida");
+        return [];
+      }
+      return data;
+    } catch (errore) {
+      console.error("lettura notizie", dettaglioErrore(errore));
+      if (tentativo === 1) return [];
     }
-    const data = (await risposta.json()) as Notizia[];
-    if (!Array.isArray(data)) {
-      console.error("lettura notizie: risposta non valida");
-      return [];
-    }
-    return data;
-  } catch (errore) {
-    console.error("lettura notizie", dettaglioErrore(errore));
-    return [];
   }
+  return [];
+}
+
+export async function leggiNotizieTicker(): Promise<Notizia[]> {
+  const [salvate, web] = await Promise.all([leggiUltimeNotizie(), leggiNotizieWeb()]);
+  const viste = new Set<string>();
+  const unite: Notizia[] = [];
+  for (const notizia of [...web, ...salvate]) {
+    const chiave = notizia.titolo.toLocaleLowerCase("it");
+    if (!notizia.titolo || !notizia.url || viste.has(chiave) || viste.has(notizia.url)) continue;
+    viste.add(chiave);
+    viste.add(notizia.url);
+    unite.push(notizia);
+    if (unite.length === 16) break;
+  }
+  return unite;
+}
+
+async function leggiNotizieWeb(): Promise<Notizia[]> {
+  const chiave = oraNotizieWeb();
+  try {
+    return await leggiNotizieWebSlot(chiave);
+  } catch {
+    return (await scaricaNotizieWeb()) ?? [];
+  }
+}
+
+async function leggiNotizieWebSlot(slot: string): Promise<Notizia[]> {
+  "use cache";
+  cacheTag(TAG_NOTIZIE_WEB);
+  cacheLife({
+    stale: 300,
+    revalidate: 60 * 60,
+    expire: 60 * 60 * 3,
+  });
+  void slot;
+  const notizie = await scaricaNotizieWeb();
+  if (!notizie) throw new Error("Notizie dal web non disponibili");
+  return notizie;
+}
+
+async function scaricaNotizieWeb(): Promise<Notizia[] | null> {
+  const voci = await cercaNotizieWeb(12);
+  if (!voci) return null;
+  return voci.map((voce, indice) => ({
+    id: -(indice + 1),
+    titolo: voce.titolo,
+    sommario: voce.estratto,
+    url: voce.url,
+    data_pubblicazione: dataIso(voce.data),
+  }));
+}
+
+function oraNotizieWeb(adesso = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Rome",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).format(adesso);
 }
 
 async function registraLogNotizie(
@@ -123,57 +193,101 @@ export async function eseguiAggiornamentoNotizie(segreto: string): Promise<Esito
   }
   if (prenota.data !== "ok") return { ok: false, error: "Aggiornamento notizie non riuscito." };
 
-  try {
-    const grezze = await cercaNotizie();
-    if (grezze.length === 0) return { ok: false, error: "Nessuna notizia recente trovata nel feed pubblico." };
-    const riassunte = await riassumiNotizie(grezze);
-    const conteggio = await supabase.from("notizie").select("id", { count: "exact", head: true });
-    if (conteggio.error) return { ok: false, error: conteggio.error.message };
-    if ((conteggio.count ?? 0) > 12) {
-      const pulizia = await supabase.rpc("pulisci_notizie_cron", { p_segreto: segreto });
-      if (pulizia.error) {
-        if (/pulisci_notizie_cron|schema cache/i.test(pulizia.error.message)) {
-          return { ok: false, error: "Esegui supabase_migration_notizie.sql nel SQL Editor di Supabase." };
-        }
-        return { ok: false, error: pulizia.error.message };
+  let ultimoErrore = "Aggiornamento notizie non riuscito.";
+  for (let tentativo = 0; tentativo < 2; tentativo += 1) {
+    try {
+      const grezze = await cercaNotizie();
+      if (grezze.length === 0) {
+        ultimoErrore = "Nessuna notizia recente trovata nel feed pubblico.";
+        continue;
       }
+      const riassunte = await riassumiNotizie(grezze);
+      const conteggio = await supabase.from("notizie").select("id", { count: "exact", head: true });
+      if (conteggio.error) {
+        ultimoErrore = conteggio.error.message;
+        continue;
+      }
+      if ((conteggio.count ?? 0) > 12) {
+        const pulizia = await supabase.rpc("pulisci_notizie_cron", { p_segreto: segreto });
+        if (pulizia.error) {
+          if (/pulisci_notizie_cron|schema cache/i.test(pulizia.error.message)) {
+            return { ok: false, error: "Esegui supabase_migration_notizie.sql nel SQL Editor di Supabase." };
+          }
+          ultimoErrore = pulizia.error.message;
+          continue;
+        }
+      }
+      const salvate = await supabase.rpc("salva_notizie_cron", { p_righe: riassunte, p_segreto: segreto });
+      if (salvate.error) {
+        ultimoErrore = salvate.error.message;
+        continue;
+      }
+      const numero = Number(salvate.data ?? riassunte.length);
+      await registraLogNotizie(supabase, segreto, "ok", numero, `Aggiornamento notizie completato: ${numero}.`);
+      return { ok: true, salvate: numero };
+    } catch (errore) {
+      ultimoErrore = errore instanceof Error ? errore.message : "Aggiornamento notizie non riuscito.";
     }
-    const salvate = await supabase.rpc("salva_notizie_cron", { p_righe: riassunte, p_segreto: segreto });
-    if (salvate.error) return { ok: false, error: salvate.error.message };
-    const numero = Number(salvate.data ?? riassunte.length);
-    await registraLogNotizie(supabase, segreto, "ok", numero, `Aggiornamento notizie completato: ${numero}.`);
-    return { ok: true, salvate: numero };
-  } catch (errore) {
-    const messaggio = errore instanceof Error ? errore.message : "Aggiornamento notizie non riuscito.";
-    return { ok: false, error: messaggio };
   }
+  return { ok: false, error: ultimoErrore };
 }
 
 async function cercaNotizie(): Promise<VoceGrezza[]> {
-  const response = await fetch(RICERCA, {
-    headers: { Accept: "application/rss+xml, application/xml, text/xml" },
-    signal: AbortSignal.timeout(12_000),
-    cache: "no-store",
-  });
-  if (!response.ok) throw new Error("Il feed pubblico delle notizie non è raggiungibile.");
-  const xml = await response.text();
+  const voci = await cercaNotizieWeb(8);
+  if (!voci) throw new Error("Il feed pubblico delle notizie non è raggiungibile.");
+  return voci;
+}
+
+async function cercaNotizieWeb(limite: number): Promise<VoceGrezza[] | null> {
+  const feed = await Promise.all(RICERCHE.map((url) => scaricaFeed(url)));
+  if (feed.every((xml) => !xml)) return null;
+
   const voci: VoceGrezza[] = [];
   const visti = new Set<string>();
-  for (const blocco of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
-    const item = blocco[1] ?? "";
-    const titolo = pulisci(testoTag(item, "title"));
-    const url = pulisci(testoTag(item, "link"));
-    if (!titolo || !url.startsWith("https://") || visti.has(url)) continue;
-    visti.add(url);
-    voci.push({
-      titolo,
-      estratto: pulisci(testoTag(item, "description")).slice(0, 240),
-      url,
-      data: pulisci(testoTag(item, "pubDate")),
-    });
-    if (voci.length >= 8) break;
+  for (const xml of feed) {
+    if (!xml) continue;
+    for (const blocco of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+      const item = blocco[1] ?? "";
+      const titolo = pulisci(testoTag(item, "title"));
+      const url = pulisci(testoTag(item, "link"));
+      if (!titolo || !url.startsWith("https://") || visti.has(url) || !notiziaAssicurativa(titolo)) continue;
+      visti.add(url);
+      voci.push({
+        titolo,
+        estratto: pulisci(testoTag(item, "description")).slice(0, 240),
+        url,
+        data: pulisci(testoTag(item, "pubDate")),
+      });
+    }
   }
-  return voci;
+
+  return voci
+    .sort((a, b) => new Date(b.data).getTime() - new Date(a.data).getTime())
+    .slice(0, limite);
+}
+
+async function scaricaFeed(url: string) {
+  for (let tentativo = 0; tentativo < 2; tentativo += 1) {
+    try {
+      const risposta = await fetch(url, {
+        headers: { Accept: "application/rss+xml, application/xml, text/xml" },
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (!risposta.ok) {
+        if (tentativo === 1) return null;
+        continue;
+      }
+      return await risposta.text();
+    } catch {
+      if (tentativo === 1) return null;
+    }
+  }
+  return null;
+}
+
+function notiziaAssicurativa(titolo: string) {
+  if (/basket|calcio|partita|serie [abc]\b/i.test(titolo)) return false;
+  return /assicur|ivass|polizz|\brca\b|rc auto|sinistr|intermediar|\bania\b|\brui\b|catastrof/i.test(titolo);
 }
 
 async function riassumiNotizie(voci: VoceGrezza[]) {
