@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { EmailOtpType } from "@supabase/supabase-js";
+import { CampoPassword } from "@/components/campo-password";
 import { createClient } from "@/utils/supabase/client";
 
 export function AuthLink({ fallback }: { fallback: ReactNode }) {
@@ -87,32 +88,31 @@ export function AuthLink({ fallback }: { fallback: ReactNode }) {
 
   if (phase === "idle") return fallback;
   if (phase === "check") {
-    return <p className="rounded-[28px] bg-white px-6 py-8 text-sm text-[#5e584f]">Apertura del link…</p>;
+    return <p className="rounded-2xl bg-white px-6 py-8 text-sm text-[#5c6b7a]">Apertura del link…</p>;
   }
   if (phase === "recovery" || phase === "saving") {
     return (
       <form
-        className="rounded-[28px] border border-[#14222e]/10 bg-white px-6 py-8 sm:px-8"
+        className="rounded-2xl bg-white px-5 py-6 sm:px-6"
         onSubmit={(event) => {
           event.preventDefault();
           void savePassword();
         }}
       >
-        <h2 className="font-serif text-3xl text-[#14222e]">Nuova password</h2>
+        <h2 className="text-2xl font-semibold text-[#0a192f]">Nuova password</h2>
         <p className="mt-3 text-base leading-7 text-[#5e584f]">
           Il link di reset è valido. Scrivi la password con cui entrerai in BrokerAI.
         </p>
-        <label className="mt-6 block text-sm font-medium text-[#14222e]">
-          Password
-          <input
-            className="mt-1 w-full rounded-xl border border-[#14222e]/15 px-3 py-2 font-normal"
-            type="password"
+        <div className="mt-6 text-sm font-medium text-[#14222e]">
+          <label htmlFor="nuova-password-link">Password</label>
+          <CampoPassword
+            id="nuova-password-link"
             autoComplete="new-password"
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
+            onChange={setPassword}
+            minLength={6}
           />
-        </label>
+        </div>
         {error ? (
           <p className="mt-3 text-sm font-medium text-[#9f1d1d]" role="alert">
             {error}
@@ -121,7 +121,7 @@ export function AuthLink({ fallback }: { fallback: ReactNode }) {
         <button
           type="submit"
           disabled={phase === "saving"}
-          className="mt-4 w-full rounded-full bg-[#14222e] px-4 py-3 text-sm font-semibold tracking-wide text-white disabled:opacity-60"
+          className="mt-4 w-full rounded-full bg-[#0a192f] px-4 py-3 text-sm font-semibold tracking-wide text-white disabled:opacity-60"
         >
           {phase === "saving" ? "Salvataggio…" : "SALVA E ENTRA"}
         </button>
@@ -129,13 +129,13 @@ export function AuthLink({ fallback }: { fallback: ReactNode }) {
     );
   }
   return (
-    <div className="rounded-[28px] border border-[#14222e]/10 bg-white px-6 py-8">
+    <div className="rounded-2xl bg-white px-5 py-6">
       <p className="text-sm font-medium text-[#9f1d1d]" role="alert">
         {error}
       </p>
       <button
         type="button"
-        className="mt-4 text-sm font-medium text-[#c45c26] underline-offset-2 hover:underline"
+        className="mt-4 text-sm font-medium text-[#0a192f] underline-offset-2 hover:underline"
         onClick={() => setPhase("idle")}
       >
         Torna all&apos;accesso
