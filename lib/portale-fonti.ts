@@ -35,6 +35,13 @@ const INTESTAZIONI = {
   "User-Agent": "BrokerAI/1.0 (portale informativo)",
 };
 
+const INTESTAZIONI_ANIA = {
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Language": "it-IT,it;q=0.9",
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+};
+
 const RIVISTA_AGENTE: RivistaPortale = {
   sezione: "SNA",
   nome: "L'Agente di Assicurazione",
@@ -60,7 +67,7 @@ function slotFontiPortale(adesso = new Date()) {
 }
 
 export async function leggiFontiPortale(): Promise<FontiPortale> {
-  const chiave = `${slotFontiPortale()}|${FINESTRA_GIORNI}|fonti7`;
+  const chiave = `${slotFontiPortale()}|${FINESTRA_GIORNI}|fonti8`;
   try {
     return await leggiFontiPortaleSlot(chiave);
   } catch {
@@ -501,26 +508,65 @@ async function indirizzoUfficialeGoogle(url: string): Promise<string | null> {
 }
 
 async function collegaPdf(voci: VocePortale[], fonte: "ivass" | "ania") {
+  const mappa = fonte === "ania" ? await mappaPdfPubblicazioni() : new Map<string, string>();
   return Promise.all(
     voci.map(async (voce) => ({
       ...voce,
-      url: await indirizzoPdf(voce.url, fonte),
+      url: await indirizzoPdf(voce.url, fonte, 0, mappa),
     })),
   );
 }
 
-async function indirizzoPdf(url: string, fonte: "ivass" | "ania", profondita = 0): Promise<string> {
+async function mappaPdfPubblicazioni() {
+  const html = await scarica("https://www.ania.it/pubblicazioni/");
+  const mappa = new Map<string, string>();
+  if (!html) return mappa;
+
+  for (const blocco of html.matchAll(/thumb-pubblicazioni-wrap[\s\S]*?(?=thumb-pubblicazioni-wrap|$)/gi)) {
+    const testo = blocco[0] ?? "";
+    const pagina = indirizzoAssoluto(
+      testo.match(/thumb-pubblicazioni-title">\s*<a\b[^>]*href\s*=\s*(["'])([\s\S]*?)\1/i)?.[2] ?? "",
+      "https://www.ania.it/pubblicazioni/",
+    );
+    const file = [...testo.matchAll(/<a\b[^>]*>/gi)]
+      .filter((tag) => /thumb-pubblicazioni-view-file/i.test(tag[0] ?? ""))
+      .map((tag) => pdfUfficiale(hrefDaTag(tag[0] ?? ""), pagina || "https://www.ania.it/", "ania"))
+      .find(Boolean);
+    if (pagina && file) mappa.set(chiaveUrl(pagina), file);
+  }
+  return mappa;
+}
+
+function pdfDaMappa(url: string, mappa: Map<string, string>) {
+  const diretto = mappa.get(chiaveUrl(url));
+  if (diretto) return diretto;
+  const argomento = argomentoPagina(url);
+  if (!argomento || argomento === "news" || argomento === "pubblicazioni") return "";
+  return [...mappa.entries()].find(([pagina]) => pagina.includes(argomento))?.[1] ?? "";
+}
+
+async function indirizzoPdf(
+  url: string,
+  fonte: "ivass" | "ania",
+  profondita = 0,
+  mappa: Map<string, string> = new Map(),
+): Promise<string> {
   if (ePdf(url) || profondita > 1) return url;
   if (fonte === "ivass" ? !sitoUfficiale(url, "www.ivass.it") : !sitoAnia(url)) return url;
 
+  if (fonte === "ania") {
+    const dallaMappa = pdfDaMappa(url, mappa);
+    if (dallaMappa) return dallaMappa;
+  }
+
   const html = await scarica(url);
-  if (!html) return url;
+  if (!html) return fonte === "ania" ? pdfDaMappa(url, mappa) || url : url;
 
   const pdf = pdfDallaPagina(html, url, fonte);
   if (pdf) return pdf;
 
   const successiva = paginaConDocumento(html, url, fonte);
-  if (successiva && successiva !== url) return indirizzoPdf(successiva, fonte, profondita + 1);
+  if (successiva && successiva !== url) return indirizzoPdf(successiva, fonte, profondita + 1, mappa);
   return url;
 }
 
@@ -530,7 +576,8 @@ function pdfDallaPagina(html: string, base: string, fonte: "ivass" | "ania") {
       .filter((tag) => /thumb-pubblicazioni-view-file/i.test(tag[0] ?? ""))
       .map((tag) => pdfUfficiale(hrefDaTag(tag[0] ?? ""), base, fonte))
       .filter(Boolean);
-    return pdf.length === 1 ? pdf[0] : "";
+    const unici = [...new Set(pdf)];
+    return unici.length === 1 ? unici[0] : "";
   }
 
   const stessaCartella = cartellaPagina(base);
@@ -616,11 +663,21 @@ function ePdf(url: string) {
   }
 }
 
+function intestazioniFonte(url: string) {
+  try {
+    const host = new URL(url).hostname;
+    if (host === "www.ania.it" || host === "ania.it") return INTESTAZIONI_ANIA;
+  } catch {
+    return INTESTAZIONI;
+  }
+  return INTESTAZIONI;
+}
+
 async function scarica(url: string) {
   for (let tentativo = 0; tentativo < 3; tentativo += 1) {
     try {
       const risposta = await fetch(url, {
-        headers: INTESTAZIONI,
+        headers: intestazioniFonte(url),
         signal: AbortSignal.timeout(15_000),
         cache: "no-store",
         redirect: "follow",
@@ -630,7 +687,7 @@ async function scarica(url: string) {
         continue;
       }
       const testo = await risposta.text();
-      if (testo.trim().length < 40) {
+      if (testo.trim().length < 40 || /<title>\s*Just a moment/i.test(testo)) {
         console.error("fonte portale: risposta vuota", url);
         continue;
       }
