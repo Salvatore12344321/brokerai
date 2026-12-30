@@ -60,11 +60,12 @@ function slotFontiPortale(adesso = new Date()) {
 }
 
 export async function leggiFontiPortale(): Promise<FontiPortale> {
-  const chiave = `${slotFontiPortale()}|${FINESTRA_GIORNI}|fonti`;
+  const chiave = `${slotFontiPortale()}|${FINESTRA_GIORNI}|fonti2`;
   try {
     return await leggiFontiPortaleSlot(chiave);
   } catch {
-    return (await leggiFontiPortaleFresche(chiave)) ?? { ivass: [], ania: [] };
+    const fresche = await leggiFontiPortaleFresche(chiave);
+    return { ivass: fresche.ivass ?? [], ania: fresche.ania ?? [] };
   }
 }
 
@@ -78,14 +79,16 @@ async function leggiFontiPortaleSlot(slot: string): Promise<FontiPortale> {
   });
 
   const fonti = await leggiFontiPortaleFresche(slot);
-  if (!fonti) throw new Error("Fonti IVASS e ANIA non disponibili");
-  return fonti;
+  if (!fonti.ivass || !fonti.ania) throw new Error("Fonti IVASS e ANIA non disponibili");
+  return { ivass: fonti.ivass, ania: fonti.ania };
 }
 
-async function leggiFontiPortaleFresche(slot: string): Promise<FontiPortale | null> {
+async function leggiFontiPortaleFresche(slot: string): Promise<{
+  ivass: VocePortale[] | null;
+  ania: VocePortale[] | null;
+}> {
   const oggi = slot.slice(0, 10);
   const [ivass, ania] = await Promise.all([leggiIvass(oggi), leggiAnia(oggi)]);
-  if (!ivass || !ania) return null;
   return { ivass, ania };
 }
 
@@ -106,6 +109,13 @@ async function leggiRivisteAggiornate(): Promise<RivistePortale> {
 }
 
 async function leggiIvass(oggi: string): Promise<VocePortale[] | null> {
+  const ufficiali = await leggiIvassUfficiale(oggi);
+  if (ufficiali) return ufficiali;
+  console.error("IVASS ufficiale non disponibile");
+  return leggiGoogleFonte(oggi, "site:ivass.it when:10d", "ivass.it", true);
+}
+
+async function leggiIvassUfficiale(oggi: string): Promise<VocePortale[] | null> {
   const [xml, comunicati, home] = await Promise.all([
     scarica("https://www.ivass.it/util/index.rss.html?lingua=it"),
     scarica("https://www.ivass.it/media/comunicati/"),
@@ -202,6 +212,13 @@ function sitoUfficiale(url: string, host: string) {
 }
 
 async function leggiAnia(oggi: string): Promise<VocePortale[] | null> {
+  const ufficiali = await leggiAniaUfficiale(oggi);
+  if (ufficiali) return ufficiali;
+  console.error("ANIA ufficiale non disponibile");
+  return leggiGoogleFonte(oggi, "site:ania.it when:10d", "ania.it", false);
+}
+
+async function leggiAniaUfficiale(oggi: string): Promise<VocePortale[] | null> {
   const [news, comunicati, pubblicazioni] = await Promise.all([
     scarica("https://www.ania.it/news/feed/"),
     scarica("https://www.ania.it/comunicati/feed/"),
@@ -213,8 +230,12 @@ async function leggiAnia(oggi: string): Promise<VocePortale[] | null> {
 
   const viste = new Set<string>();
   const voci: VocePortale[] = [];
+  let letteRss = 0;
   for (const xml of lette) {
-    for (const voce of vociRss(xml)) {
+    const rss = vociRss(xml);
+    if (rss.length === 0) continue;
+    letteRss += 1;
+    for (const voce of rss) {
       if (!recente(voce.data, oggi) || !sitoUfficiale(voce.url, "www.ania.it")) continue;
       const chiave = voce.titolo.toLocaleLowerCase("it");
       if (viste.has(chiave) || viste.has(voce.url)) continue;
@@ -223,6 +244,8 @@ async function leggiAnia(oggi: string): Promise<VocePortale[] | null> {
       voci.push(senzaCategoria(voce));
     }
   }
+
+  if (letteRss === 0) return null;
 
   return voci
     .sort((a, b) => new Date(b.data).getTime() - new Date(a.data).getTime())
@@ -271,17 +294,88 @@ async function leggiUltimoAiba(): Promise<{ rivista: RivistaPortale; download: s
   };
 }
 
+async function leggiGoogleFonte(
+  oggi: string,
+  query: string,
+  host: string,
+  soloIvass: boolean,
+): Promise<VocePortale[] | null> {
+  const xml = await scarica(
+    "https://news.google.com/rss/search?q=" + encodeURIComponent(query) + "&hl=it&gl=IT&ceid=IT:it",
+  );
+  if (!xml) return null;
+
+  const viste = new Set<string>();
+  const voci: VocePortale[] = [];
+  let lette = 0;
+  for (const blocco of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const item = blocco[1] ?? "";
+    const titoloGrezzo = pulisci(testoTag(item, "title"));
+    const url = pulisci(testoTag(item, "link"));
+    const data = pulisci(testoTag(item, "pubDate"));
+    const fonte = item.match(/<source[^>]*url="([^"]+)"/i)?.[1] ?? "";
+    if (!titoloGrezzo || !url.startsWith("https://") || !data) continue;
+    lette += 1;
+    if (!fonteOspita(fonte, host) || !recente(data, oggi)) continue;
+    const titolo = pulisciTitoloGoogle(titoloGrezzo, host);
+    if (!titoloUtileGoogle(titolo, soloIvass)) continue;
+    aggiungiVoce(voci, viste, { titolo, url, data });
+  }
+  if (lette === 0) return null;
+
+  const rilevanti = soloIvass ? voci.filter((voce) => voceIvassRilevante("", voce.titolo)) : voci;
+  return (rilevanti.length > 0 ? rilevanti : voci)
+    .sort((a, b) => new Date(b.data).getTime() - new Date(a.data).getTime())
+    .slice(0, 8);
+}
+
+function fonteOspita(url: string, host: string) {
+  try {
+    const hostname = new URL(url).hostname;
+    return hostname === host || hostname.endsWith(`.${host}`);
+  } catch {
+    return false;
+  }
+}
+
+function pulisciTitoloGoogle(titolo: string, host: string) {
+  const marchio = host === "ivass.it" ? "IVASS" : "ANIA";
+  const pulito = titolo
+    .replace(new RegExp(`\\s+-\\s+${marchio}[\\s\\S]*$`, "i"), "")
+    .replace(/^(?:ivass\s*-\s*)?comunicato stampa del \d{1,2} [a-zà]+ \d{4}\s+/i, "")
+    .trim();
+  if (pulito.length <= 140) return pulito;
+  return `${pulito.slice(0, 137).replace(/\s+\S*$/, "")}…`;
+}
+
+function titoloUtileGoogle(titolo: string, soloIvass: boolean) {
+  if (titolo.length < 18) return false;
+  if (/^pagina\s+\d/i.test(titolo) || /^elenco\s+/i.test(titolo) || /^lista\s+/i.test(titolo)) return false;
+  if (!soloIvass && /calendario dei lavori/i.test(titolo)) return false;
+  return true;
+}
+
 async function scarica(url: string) {
-  for (let tentativo = 0; tentativo < 2; tentativo += 1) {
+  for (let tentativo = 0; tentativo < 3; tentativo += 1) {
     try {
       const risposta = await fetch(url, {
         headers: INTESTAZIONI,
-        signal: AbortSignal.timeout(8_000),
+        signal: AbortSignal.timeout(15_000),
+        cache: "no-store",
+        redirect: "follow",
       });
-      if (!risposta.ok) return null;
-      return await risposta.text();
-    } catch {
-      if (tentativo === 1) return null;
+      if (!risposta.ok) {
+        console.error("fonte portale", risposta.status, url);
+        continue;
+      }
+      const testo = await risposta.text();
+      if (testo.trim().length < 40) {
+        console.error("fonte portale: risposta vuota", url);
+        continue;
+      }
+      return testo;
+    } catch (errore) {
+      console.error("fonte portale", url, errore instanceof Error ? errore.message : "errore");
     }
   }
   return null;
