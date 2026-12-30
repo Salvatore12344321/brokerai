@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f3efe6;
-  --foreground: #1c1915;
+  --background: #fcfaf6;
+  --foreground: #0a192f;
 }
 
 @theme inline {
@@ -18,15 +18,7 @@ body {
   font-family: var(--font-sans), sans-serif;
 }
 
-.notizie-pista {
-  animation: notizie-scorri 42s linear infinite;
-}
-
-.notizie-scorrevoli:hover .notizie-pista {
-  animation-play-state: paused;
-}
-
-@keyframes notizie-scorri {
+@keyframes ticker-orizzontale {
   from {
     transform: translateX(0);
   }
@@ -35,8 +27,23 @@ body {
   }
 }
 
+.ticker-finestra {
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
+.ticker-pista {
+  animation-name: ticker-orizzontale;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.ticker-notizie:hover .ticker-pista {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .notizie-pista {
+  .ticker-pista {
     animation: none;
   }
 }
+
