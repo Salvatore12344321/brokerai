@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { setNewPassword } from "@/app/actions/auth";
 import { AccessFrame } from "@/components/access-frame";
+import { CampoPassword } from "@/components/campo-password";
 
 const errors: Record<string, string> = {
   corta: "La password deve avere almeno 6 caratteri.",
@@ -34,17 +35,10 @@ async function PasswordForm({
       text="Il link è valido. Scrivi la password con cui entrerai in BrokerAI."
     >
       <form action={setNewPassword} className="mt-6 flex flex-col gap-3">
-        <label className="text-sm font-medium text-[#14222e]">
-          Password
-          <input
-            required
-            type="password"
-            name="password"
-            autoComplete="new-password"
-            minLength={6}
-            className="mt-1 w-full rounded-xl border border-[#14222e]/15 px-3 py-2 font-normal"
-          />
-        </label>
+        <div className="text-sm font-medium text-[#14222e]">
+          <label htmlFor="nuova-password">Password</label>
+          <CampoPassword id="nuova-password" name="password" autoComplete="new-password" minLength={6} />
+        </div>
         <button
           type="submit"
           className="mt-2 rounded-full bg-[#14222e] px-4 py-3 text-sm font-semibold tracking-wide text-white"
