@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { registerAgency, signInAgency, signInFromForm, verifyRuiStep } from "@/app/actions/auth";
+import { CampoPassword } from "@/components/campo-password";
 import type { StudioState } from "@/lib/dashboard";
 import { normalizeRui } from "@/lib/rui";
 
@@ -10,12 +11,15 @@ export function StudioAccess({
   onAuthenticated,
   notice,
   initialError,
+  aspetto = "classico",
 }: {
   studio: StudioState;
   onAuthenticated: (message?: string, destinazione?: string) => void;
   notice?: string | null;
   initialError?: string | null;
+  aspetto?: "classico" | "portale";
 }) {
+  const portale = aspetto === "portale";
   const [mode, setMode] = useState<"accedi" | "registra">(studio.signedIn ? "registra" : "accedi");
   const [step, setStep] = useState<1 | 2>(1);
   const [email, setEmail] = useState("");
@@ -119,9 +123,13 @@ export function StudioAccess({
       action={mode === "accedi" ? signInFromForm : undefined}
       autoComplete="off"
       onSubmit={submit}
-      className="rounded-[28px] border border-[#14222e]/10 bg-white px-6 py-8 sm:px-8"
+      className={
+        portale
+          ? "rounded-2xl bg-white px-5 py-6 sm:px-6"
+          : "rounded-[28px] border border-[#14222e]/10 bg-white px-6 py-8 sm:px-8"
+      }
     >
-      <h2 className="font-serif text-3xl text-[#14222e]">
+      <h2 className={portale ? "text-2xl font-semibold text-[#0a192f]" : "font-serif text-3xl text-[#14222e]"}>
         {mode === "accedi" ? "Accedi o registra la tua Agenzia" : step === 1 ? "Verifica identità" : "Attiva l'account"}
       </h2>
       {mode === "accedi" ? null : (
@@ -135,14 +143,14 @@ export function StudioAccess({
       )}
 
       {studio.signedIn ? null : (
-        <div className="mt-6 grid grid-cols-2 gap-2 rounded-2xl bg-[#f3efe6] p-1" role="tablist" aria-label="Accesso o registrazione">
+        <div className={`mt-6 grid grid-cols-2 gap-2 rounded-2xl p-1 ${portale ? "bg-[#f3f0e8]" : "bg-[#f3efe6]"}`} role="tablist" aria-label="Accesso o registrazione">
           <button
             type="button"
             role="tab"
             aria-selected={mode === "accedi"}
             onClick={() => switchMode("accedi")}
             className={`rounded-xl px-3 py-3 text-sm font-semibold tracking-wide ${
-              mode === "accedi" ? "bg-[#14222e] text-white" : "text-[#14222e]"
+              mode === "accedi" ? (portale ? "bg-[#0a192f] text-white" : "bg-[#14222e] text-white") : portale ? "text-[#0a192f]" : "text-[#14222e]"
             }`}
           >
             ACCEDI
@@ -150,7 +158,7 @@ export function StudioAccess({
           <a
             href="/registra"
             role="tab"
-            className="rounded-xl px-3 py-3 text-center text-sm font-semibold tracking-wide text-[#14222e]"
+            className={`rounded-xl px-3 py-3 text-center text-sm font-semibold tracking-wide ${portale ? "text-[#0a192f]" : "text-[#14222e]"}`}
           >
             REGISTRA NUOVA AGENZIA
           </a>
@@ -232,7 +240,9 @@ export function StudioAccess({
         <button
           type="submit"
           disabled={pending}
-          className="mt-2 rounded-full bg-[#14222e] px-4 py-3 text-sm font-semibold tracking-wide text-white disabled:opacity-60"
+          className={`mt-2 rounded-full px-4 py-3 text-sm font-semibold tracking-wide text-white disabled:opacity-60 ${
+            portale ? "bg-[#0a192f]" : "bg-[#14222e]"
+          }`}
         >
           {pending
             ? mode === "registra" && step === 2 && !progettista
@@ -247,7 +257,7 @@ export function StudioAccess({
                   : "Attiva Agenzia e Accedi"}
         </button>
         {mode === "accedi" ? (
-          <a href="/recupero" className="text-sm font-medium text-[#c45c26] underline-offset-2 hover:underline">
+          <a href="/recupero" className={`text-sm font-medium underline-offset-2 hover:underline ${portale ? "text-[#0a192f]" : "text-[#c45c26]"}`}>
             Password dimenticata
           </a>
         ) : null}
@@ -296,6 +306,22 @@ function Field({
   blankUntilFocus?: boolean;
 }) {
   const [locked, setLocked] = useState(blankUntilFocus);
+  const id = name ? `campo-${name}` : undefined;
+  if (type === "password") {
+    return (
+      <div className="text-sm font-medium text-[#14222e]">
+        <label htmlFor={id ?? "campo-password"}>{label}</label>
+        <CampoPassword
+          id={id ?? "campo-password"}
+          name={name}
+          value={value}
+          onChange={onChange}
+          autoComplete={autoComplete}
+          blankUntilFocus={blankUntilFocus}
+        />
+      </div>
+    );
+  }
   return (
     <label className="text-sm font-medium text-[#14222e]">
       {label}
