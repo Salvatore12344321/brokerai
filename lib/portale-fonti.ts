@@ -60,7 +60,7 @@ function slotFontiPortale(adesso = new Date()) {
 }
 
 export async function leggiFontiPortale(): Promise<FontiPortale> {
-  const chiave = `${slotFontiPortale()}|${FINESTRA_GIORNI}|fonti3`;
+  const chiave = `${slotFontiPortale()}|${FINESTRA_GIORNI}|fonti7`;
   try {
     return await leggiFontiPortaleSlot(chiave);
   } catch {
@@ -110,9 +110,10 @@ async function leggiRivisteAggiornate(): Promise<RivistePortale> {
 
 async function leggiIvass(oggi: string): Promise<VocePortale[] | null> {
   const ufficiali = await leggiIvassUfficiale(oggi);
-  if (ufficiali) return ufficiali;
+  if (ufficiali) return collegaPdf(ufficiali, "ivass");
   console.error("IVASS ufficiale non disponibile");
-  return leggiGoogleFonte(oggi, "site:ivass.it when:10d", "ivass.it", true);
+  const pubbliche = await leggiGoogleFonte(oggi, "site:ivass.it when:10d", "ivass.it", true);
+  return pubbliche ? collegaPdf(pubbliche, "ivass") : null;
 }
 
 async function leggiIvassUfficiale(oggi: string): Promise<VocePortale[] | null> {
@@ -213,11 +214,12 @@ function sitoUfficiale(url: string, host: string) {
 
 async function leggiAnia(oggi: string): Promise<VocePortale[] | null> {
   const ufficiali = await leggiAniaUfficiale(oggi);
-  if (ufficiali) return ufficiali;
+  if (ufficiali) return collegaPdf(ufficiali, "ania");
   console.error("ANIA ufficiale non disponibile");
   const pubbliche = await leggiGoogleFonte(oggi, "site:ania.it when:10d", "ania.it", false);
   if (!pubbliche) return null;
-  return risolviVociAnia(pubbliche);
+  const risolte = await risolviVociAnia(pubbliche);
+  return risolte ? collegaPdf(risolte, "ania") : null;
 }
 
 async function leggiAniaUfficiale(oggi: string): Promise<VocePortale[] | null> {
@@ -496,6 +498,122 @@ async function indirizzoUfficialeGoogle(url: string): Promise<string | null> {
     }
   }
   return null;
+}
+
+async function collegaPdf(voci: VocePortale[], fonte: "ivass" | "ania") {
+  return Promise.all(
+    voci.map(async (voce) => ({
+      ...voce,
+      url: await indirizzoPdf(voce.url, fonte),
+    })),
+  );
+}
+
+async function indirizzoPdf(url: string, fonte: "ivass" | "ania", profondita = 0): Promise<string> {
+  if (ePdf(url) || profondita > 1) return url;
+  if (fonte === "ivass" ? !sitoUfficiale(url, "www.ivass.it") : !sitoAnia(url)) return url;
+
+  const html = await scarica(url);
+  if (!html) return url;
+
+  const pdf = pdfDallaPagina(html, url, fonte);
+  if (pdf) return pdf;
+
+  const successiva = paginaConDocumento(html, url, fonte);
+  if (successiva && successiva !== url) return indirizzoPdf(successiva, fonte, profondita + 1);
+  return url;
+}
+
+function pdfDallaPagina(html: string, base: string, fonte: "ivass" | "ania") {
+  if (fonte === "ania") {
+    const pdf = [...html.matchAll(/<a\b[^>]*>/gi)]
+      .filter((tag) => /thumb-pubblicazioni-view-file/i.test(tag[0] ?? ""))
+      .map((tag) => pdfUfficiale(hrefDaTag(tag[0] ?? ""), base, fonte))
+      .filter(Boolean);
+    return pdf.length === 1 ? pdf[0] : "";
+  }
+
+  const stessaCartella = cartellaPagina(base);
+  const pdf = hrefsDocumento(html)
+    .map((voce) => pdfUfficiale(voce, base, fonte))
+    .filter(Boolean);
+  return pdf.find((voce) => voce.startsWith(stessaCartella)) ?? (pdf.length === 1 ? pdf[0] : "");
+}
+
+function paginaConDocumento(html: string, base: string, fonte: "ivass" | "ania") {
+  if (fonte !== "ania") return "";
+  const pubblicazioni = hrefsDocumento(html)
+    .map((href) => indirizzoAssoluto(href, base))
+    .filter((href) => pubblicazioneAnia(href) && href !== base);
+  const argomento = argomentoPagina(base);
+  const collegata = pubblicazioni.find((href) => argomento && href.includes(argomento));
+  if (collegata) return collegata;
+  return pubblicazioni.length === 1 ? pubblicazioni[0] : "";
+}
+
+function indirizzoAssoluto(href: string, base: string) {
+  try {
+    return new URL(href, base).href;
+  } catch {
+    return "";
+  }
+}
+
+function pubblicazioneAnia(url: string) {
+  try {
+    const parti = new URL(url).pathname.replace(/\/$/, "").split("/").filter(Boolean);
+    return parti[0] === "pubblicazioni" && parti.length >= 2 && parti[1] !== "p" && parti[1] !== "feed";
+  } catch {
+    return false;
+  }
+}
+
+function argomentoPagina(url: string) {
+  try {
+    const parti = new URL(url).pathname.replace(/\/$/, "").split("/").filter(Boolean);
+    return parti.at(-1) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function hrefsDocumento(html: string) {
+  return [...html.matchAll(/href\s*=\s*(["'])([\s\S]*?)\1/gi)].map((voce) =>
+    (voce[2] ?? "").replace(/\s+/g, "").trim(),
+  );
+}
+
+function hrefDaTag(tag: string) {
+  return tag.match(/href\s*=\s*(["'])([\s\S]*?)\1/i)?.[2]?.replace(/\s+/g, "").trim() ?? "";
+}
+
+function pdfUfficiale(href: string, base: string, fonte: "ivass" | "ania") {
+  try {
+    const url = new URL(href.trim().replace(/&amp;/g, "&"), base).href;
+    if (!ePdf(url) || /\/footer\//i.test(url)) return "";
+    if (fonte === "ivass" ? !sitoUfficiale(url, "www.ivass.it") : !sitoAnia(url)) return "";
+    return url;
+  } catch {
+    return "";
+  }
+}
+
+function cartellaPagina(url: string) {
+  try {
+    const indirizzo = new URL(url);
+    const percorso = indirizzo.pathname.replace(/\/index\.html$/i, "/").replace(/\/?$/, "/");
+    return `${indirizzo.origin}${percorso}`;
+  } catch {
+    return url;
+  }
+}
+
+function ePdf(url: string) {
+  try {
+    return new URL(url).pathname.toLowerCase().endsWith(".pdf");
+  } catch {
+    return /\.pdf(?:$|[?#])/i.test(url);
+  }
 }
 
 async function scarica(url: string) {
