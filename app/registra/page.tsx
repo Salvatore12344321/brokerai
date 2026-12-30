@@ -1,6 +1,7 @@
 import Script from "next/script";
 import { registerFromForm } from "@/app/actions/auth";
 import { AccessFrame } from "@/components/access-frame";
+import { CampoPassword } from "@/components/campo-password";
 
 export default function RegistraPage() {
   return (
@@ -34,7 +35,10 @@ export default function RegistraPage() {
         </div>
         <p id="ragione-stato" className="text-sm text-[#5e584f] empty:hidden" role="status" />
         <TextField label="Email" name="email" type="email" autoComplete="off" disabled />
-        <TextField label="Password" name="password" type="password" autoComplete="off" disabled />
+        <div className="text-sm font-medium text-[#14222e]">
+          <label htmlFor="registra-password">Password</label>
+          <CampoPassword id="registra-password" name="password" autoComplete="off" disabled className="bg-[#f3eee4] text-[#8a7b6c]" />
+        </div>
         <p id="registra-errore" className="empty:hidden rounded-2xl bg-[#fdecec] px-4 py-3 text-sm font-medium text-[#9f1d1d]" role="alert" />
         <button
           type="submit"
@@ -155,6 +159,8 @@ export default function RegistraPage() {
                 }
                 function sincronizzaAccesso() {
                   var ok = accessoAbilitato();
+                  var mostraPassword = form.querySelector("[data-mostra-password]");
+                  if (mostraPassword) mostraPassword.disabled = !ok;
                   [email, password].forEach(function (campo) {
                     if (!campo) return;
                     campo.disabled = !ok;
